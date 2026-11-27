@@ -1,9 +1,11 @@
 <!doctype html>
 <meta charset="utf-8">
 <link rel="stylesheet" href="popup.css">
-<!-- QR (canvas) + URL text + error state (host not installed / firewall hint). -->
-<canvas id="qr"></canvas>
-<a id="url" target="_blank"></a>
-<p id="err" hidden></p>
+<!-- QR + URL, then exactly one status line (connected / firewall warning / hint / error). -->
+<button id="grant" hidden>Allow access to websites</button>
+<canvas id="qr" hidden></canvas>
+<a id="url" target="_blank" hidden></a>
+<p id="status"></p>
+<code id="fwcmd" title="Click to copy" hidden></code>
 <script src="../lib/qr.js"></script>
 <script src="popup.js"></script>

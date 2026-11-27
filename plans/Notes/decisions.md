@@ -1,0 +1,27 @@
+# [Note] Native messaging host instead of an extension server
+
+WebExtensions cannot listen on sockets. Firefox starts `host/remotefox_host.py` through native messaging; it serves the controller on the LAN and relays JSON over stdio. Alternatives rejected: a standalone daemon (separate lifecycle) and WebRTC with a public page (needs a signaling server, so not local). Python stdlib keeps it a single dependency-free file; SSE + POST avoids a WebSocket implementation.
+
+# [Note] MV3 event page kept alive by host pings
+
+The host sends a message every 20 seconds; incoming native messages keep Firefox's MV3 event page from suspending. Confirmed working in real use, so the MV2 persistent-background fallback was not needed. The same ping carries LAN IP changes (a fresh `hello`).
+
+# [Note] Per-session token
+
+The host generates a new 128-bit token on every start; nothing is persisted. A browser restart invalidates old QR codes, and the controller reports "Session ended" when its stream gets a 404.
+
+# [Note] Firefox 133 is the minimum version
+
+`Uint8Array.prototype.toHex()` and `toBase64()` (background image hashing and transfer) need Firefox 133. `world: "MAIN"` content scripts need 128.
+
+# [Note] QR encoder verification
+
+`extension/lib/qr.js` was compared bit for bit against segno 1.6.6 for versions 1 to 10, including UTF-8 input: all matrices identical for the same mask. segno pads 8 extra bits when the stream is already byte-aligned (always the case in byte mode), so its `write_padding_bits` must be patched to `(8 - length % 8) % 8` for a fair comparison. Both outputs decode. Mask choice agreed in 7 of 8 cases (penalty nuance; any mask is valid).
+
+# [Note] Testing the host without Firefox
+
+Spawn `host/remotefox_host.py` with dummy arguments (`/fake/manifest remotefox@local`) and `REMOTEFOX_PORT` set, speak native messaging on its stdin/stdout (4-byte native-endian length + JSON), and hit the HTTP endpoints with the token from `hello`. This covered token gating, SSE replay and push, the command whitelist, 413/415/400 responses, the blob MIME whitelist and a clean exit on stdin EOF. `remotefox_host.py --check` prints the firewall hint alone.
+
+# [Note] Release files
+
+Released: `extension/`, `host/`, `docs/`, `README.md`, `plans/`. Agent memory files stay out of the repository.

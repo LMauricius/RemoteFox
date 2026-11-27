@@ -4,64 +4,339 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000">
+<meta name="theme-color" content="#121212">
 <title>RemoteFox</title>
 <style>
-  /* Tokens set from state.colors: --bg, --fg, --accent.
-     Layers: body bg = --bg; #art = artwork cover + blur/scale; #scrim = gradient --bg 0%->85%
-     from top to bottom so the controls (bottom) always have contrast. Full height = 100dvh.
-     Grid rows: header (auto) | site area (1fr, scrolls) | controls (auto, safe-area padding). */
+  /* Tokens set from state.colors (contrast guaranteed by the extension's palette()). */
+  :root { --bg: #121212; --fg: #fff; --accent: #8ab4f8; color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, sans-serif;
+    overflow: hidden; overscroll-behavior: none; user-select: none;
+    -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+    transition: background-color .5s;
+  }
+
+  /* Background layers: blurred cover tints the whole screen; crisp art at the top fades into --bg. */
+  #blur {
+    position: fixed; inset: -10%; background: var(--art, none) center / cover no-repeat;
+    filter: blur(48px) saturate(1.4); opacity: .4;
+  }
+  #art {
+    position: fixed; top: 0; left: 0; width: 100%; max-height: 60dvh; object-fit: cover;
+    -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent);
+  }
+  #art:not([src]) { display: none; }
+
+  /* Layout: header | site area (reserved, scrolls) | controls (thumb zone). */
+  #app {
+    position: relative; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px;
+    background: linear-gradient(rgb(0 0 0 / .45), transparent);
+  }
+  #icon { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; }
+  #icon:not([src]) { visibility: hidden; }
+  #site { font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #site-area { overflow: auto; padding: 0 16px; }
+  #tabs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
+  #tabs button {
+    flex: none; max-width: 60vw; padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgb(0 0 0 / .45);
+  }
+  #tabs button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+
+  footer { padding: 12px 16px 20px; background: linear-gradient(transparent, var(--bg) 40%); }
+  #meta { padding-top: 24px; margin-bottom: 6px; }
+  #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; }
+  #artist { display: block; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #progress {
+    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+    font-size: 13px; font-variant-numeric: tabular-nums;
+  }
+  #rem { min-width: 4ch; text-align: right; cursor: pointer; }
+  /* Range: 32px tall touch target, 4px track filled up to --p. Vendor pseudos need separate rules
+     (one unknown selector invalidates the whole list). */
+  #bar { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; --p: 0%; }
+  #bar::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p), rgb(255 255 255 / .25) var(--p)); }
+  #bar::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p), rgb(255 255 255 / .25) var(--p)); }
+  #bar::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--fg); }
+  #bar::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--fg); }
+  #bar:disabled { opacity: .4; }
+
+  #row { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  #transport { flex: 1; display: flex; align-items: center; justify-content: space-between; }
+  #side { display: flex; flex-direction: column; gap: 8px; }
+  button {
+    border: 0; padding: 0; font: inherit; color: var(--fg); background: rgb(255 255 255 / .12);
+    border-radius: 50%; cursor: pointer; touch-action: manipulation;
+  }
+  .ic { width: 48px; height: 48px; display: grid; place-items: center; }
+  .ic svg { width: 26px; height: 26px; fill: currentColor; }
+  #play { width: 68px; height: 68px; background: var(--accent); color: var(--bg); }
+  #play svg { width: 38px; height: 38px; }
+  button:active { transform: scale(.92); background: rgb(255 255 255 / .24); }
+  #play:active { background: var(--accent); filter: brightness(1.15); }
+  button:disabled { opacity: .35; pointer-events: none; }
+  .gone { visibility: hidden; }
+
+  #status {
+    position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%);
+    padding: 6px 12px; border-radius: 999px; background: rgb(0 0 0 / .75); font-size: 13px; white-space: nowrap;
+  }
+  #status:empty { display: none; }
+  body.offline #app { opacity: .5; }
 </style>
 </head>
 <body>
-  <div id="art"></div><div id="scrim"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M11 18V6l-8.5 6zm.5-6 8.5 6V6z"/></symbol>
+  <symbol id="i-fwd" viewBox="0 0 24 24"><path d="M4 18l8.5-6L4 6zm9-12v12l8.5-6z"/></symbol>
+  <symbol id="i-volup" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm14 0h2v2h2v2h-2v2h-2v-2h-2v-2h2z"/></symbol>
+  <symbol id="i-voldown" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12 2h6v2h-6z"/></symbol>
+  <symbol id="i-fs" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></symbol>
+  <symbol id="i-fsexit" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></symbol>
+</defs></svg>
 
+<div id="blur"></div><img id="art" alt="">
+
+<div id="app">
   <header>
-    <img id="icon" alt="">        <!-- top-left: site icon -->
-    <span id="site"></span>       <!-- top-right: site name -->
+    <img id="icon" alt="">                <!-- top-left: site icon -->
+    <span id="site">RemoteFox</span>      <!-- top-right: site name -->
   </header>
 
   <main id="site-area">
-    <!-- Reserved for site-specific features: rendered from state.actions (adapter API),
-         plus the tab picker when state.tabs.length > 1. -->
+    <nav id="tabs" hidden></nav>          <!-- tab picker, shown when state.tabs.length > 1 -->
+    <!-- Placeholder: site-specific buttons rendered from state.actions ([{id, label, icon, on}],
+         adapter API in extension/adapters/registry.js) go here; each sends {cmd:"action", id}.
+         Not implemented until adapters exist. -->
   </main>
 
-  <footer id="controls">
-    <div id="meta"><b id="title"></b><span id="artist"></span></div>
+  <footer>
+    <div id="meta"><b id="title">Nothing playing</b><span id="artist"></span></div>
     <div id="progress">
       <span id="cur">0:00</span>
-      <input id="bar" type="range" min="0" step="0.1">   <!-- seek on change, not input -->
-      <span id="rem" title="tap: remaining / total">-0:00</span>
+      <input id="bar" type="range" min="0" max="0" step="any" value="0" aria-label="Position" disabled>
+      <span id="rem" role="button" aria-label="Toggle remaining or total time">0:00</span>
     </div>
     <div id="row">
       <div id="transport">
-        <button id="prev"></button><button id="back"></button>
-        <button id="play"></button>
-        <button id="fwd"></button><button id="next"></button>
+        <button class="ic" id="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+        <button class="ic" id="back" aria-label="Back 5 seconds"><svg><use href="#i-back"/></svg></button>
+        <button class="ic" id="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
+        <button class="ic" id="fwd" aria-label="Forward 5 seconds"><svg><use href="#i-fwd"/></svg></button>
+        <button class="ic" id="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
       </div>
-      <div id="side">                <!-- vertical column at thumb edge -->
-        <button id="volup"></button><button id="voldown"></button><button id="fs"></button>
+      <div id="side">                     <!-- vertical column at the thumb edge -->
+        <button class="ic" id="volup" aria-label="Volume up"><svg><use href="#i-volup"/></svg></button>
+        <button class="ic" id="voldown" aria-label="Volume down"><svg><use href="#i-voldown"/></svg></button>
+        <button class="ic" id="fs" aria-label="Fullscreen"><svg><use href="#i-fs"/></svg></button>
       </div>
     </div>
   </footer>
+</div>
+<p id="status"></p>
 
 <script>
+"use strict";
 // ========== Utilities ==========
-// fmt(sec): h:mm:ss / m:ss.  now(): interpolated position = t + (Date.now() - at) * rate when playing.
-// send(cmd): fetch POST cmd/, fire-and-forget; optimistic UI for play/vol.
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement, bar = $("bar");
+const HASH = /^[0-9a-f]{1,64}$/;
+const SKIP = 5, VOL = 0.05;
+
+/** m:ss or h:mm:ss; floors so the display steps exactly on second boundaries. */
+function fmt(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
+}
+
+/** Fire-and-forget: the resulting state arrives over SSE, so no response handling. */
+function send(cmd) {
+  fetch("cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cmd) }).catch(() => {});
+  navigator.vibrate?.(8);
+}
+
+/** Swap a button's icon (and label) without rebuilding the SVG. */
+function icon(btn, id, label) {
+  btn.querySelector("use").setAttribute("href", id);
+  btn.setAttribute("aria-label", label);
+}
+
+/** Press-and-hold repeat (volume). Keyboard activation (click with detail 0) fires once. */
+function repeat(btn, fn) {
+  let t = 0;
+  const stop = () => { clearTimeout(t); t = 0; };
+  const loop = (delay) => { t = setTimeout(() => { fn(); loop(150); }, delay); };
+  btn.addEventListener("pointerdown", () => { stop(); fn(); loop(400); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) btn.addEventListener(ev, stop);
+  btn.addEventListener("click", (e) => { if (e.detail === 0) fn(); });
+}
 
 // ========== State ==========
-// EventSource("events"): onmessage -> apply(state). Auto-reconnects natively; show "offline" dim.
-// apply: text fields, colours -> CSS vars, art/icon src only when hash changes, hide prev/next
-// when !has.next/prev, render site-area.
+// Position authority: every state (media events + 5 s resync) resets (base, baseAt); baseAt is the
+// local arrival time, so the PC/phone clock skew is irrelevant.
+
+let S = null, base = 0, baseAt = 0, artHash = null, iconHash = null, tabsKey = "";
+let dragging = false, dragTo = null, hold = null; // hold = {to, until}: seek sent, not yet confirmed
+let showTotal = false;
+try { showTotal = localStorage.rfTotal === "1"; } catch {}
+
+/** Interpolated position between states. */
+function pos() {
+  if (!S) return 0;
+  const p = S.playing ? base + ((performance.now() - baseAt) / 1000) * S.rate : base;
+  return S.dur ? Math.min(p, S.dur) : p;
+}
+
+function apply(s) {
+  S = s;
+  const now = performance.now();
+  // After a seek, keep showing the target until a state confirms it (or the hold expires);
+  // otherwise the bar snaps back to the pre-seek position for one update.
+  if (hold && now < hold.until && Math.abs((s.t ?? 0) - hold.to) > 2) { /* keep base */ }
+  else { hold = null; base = s.t ?? 0; baseAt = now; }
+
+  // --- Colours + images ---
+  const c = s.colors || {};
+  for (const k of ["bg", "fg", "accent"]) if (c[k]) root.style.setProperty(`--${k}`, c[k]);
+  if (c.bg) document.querySelector('meta[name="theme-color"]').content = c.bg;
+  const art = HASH.test(s.art) ? s.art : null;
+  if (art !== artHash) {
+    artHash = art;
+    if (art) { $("art").src = `art/${art}`; root.style.setProperty("--art", `url("art/${art}")`); }
+    else { $("art").removeAttribute("src"); root.style.removeProperty("--art"); }
+  }
+  const ic = HASH.test(s.icon) ? s.icon : null;
+  if (ic !== iconHash) { iconHash = ic; ic ? ($("icon").src = `icon/${ic}`) : $("icon").removeAttribute("src"); }
+
+  // --- Text (textContent only: every string here comes from a web page) ---
+  $("site").textContent = s.site || "RemoteFox";
+  $("title").textContent = s.idle ? "Nothing playing" : s.title || "";
+  $("artist").textContent = s.artist || "";
+
+  // --- Controls ---
+  for (const b of document.querySelectorAll("footer button")) b.disabled = !!s.idle;
+  icon($("play"), s.playing ? "#i-pause" : "#i-play", s.playing ? "Pause" : "Play");
+  icon($("fs"), s.fs ? "#i-fsexit" : "#i-fs", s.fs ? "Exit fullscreen" : "Fullscreen");
+  $("prev").classList.toggle("gone", !s.has?.prev);
+  $("next").classList.toggle("gone", !s.has?.next);
+  bar.disabled = !!s.idle || !s.dur;
+  bar.max = s.dur || 0;
+
+  renderTabs(s.tabs || []);
+  // Placeholder: renderActions(s.actions) for site-specific buttons (see #site-area comment).
+  render();
+  tick();
+}
+
+// ========== Site area ==========
+
+function renderTabs(tabs) {
+  const key = JSON.stringify(tabs);
+  if (key === tabsKey) return;
+  tabsKey = key;
+  const nav = $("tabs");
+  nav.hidden = tabs.length < 2;
+  nav.replaceChildren(...tabs.map((t) => {
+    const b = document.createElement("button");
+    b.textContent = t.title || t.site;
+    b.title = t.site;
+    b.setAttribute("aria-pressed", String(!!t.on));
+    b.onclick = () => send({ cmd: "tab", id: t.id });
+    return b;
+  }));
+}
 
 // ========== Progress ==========
-// rAF loop only while playing and page visible; skip bar updates while user drags.
-// #rem toggles remaining <-> total (persisted in localStorage, try/catch).
+// 1 Hz display tick aligned to the next whole second of media time (timestamps have 1 s
+// resolution, so rAF would only waste battery). Runs only while playing and visible.
+// Drag guard: while the finger is on the bar, neither the tick nor incoming states touch it.
+
+function show(p) {
+  const d = S?.dur;
+  bar.value = p;
+  bar.style.setProperty("--p", d ? `${(p / d) * 100}%` : "0%");
+  $("cur").textContent = fmt(p);
+  $("rem").textContent = !d ? (S?.live ? "LIVE" : "--:--") : showTotal ? fmt(d) : `-${fmt(d - p)}`;
+}
+
+function render() {
+  if (!dragging && S) show(pos());
+}
+
+let timer = 0;
+function tick() {
+  clearTimeout(timer);
+  if (!S?.playing || document.hidden || !(S.rate > 0)) return;
+  const p = pos();
+  timer = setTimeout(() => { render(); tick(); }, ((Math.floor(p) + 1 - p) / S.rate) * 1000 + 5);
+}
+document.addEventListener("visibilitychange", () => { render(); tick(); });
+
+function seek(to) {
+  hold = { to, until: performance.now() + 1500 };
+  base = to;
+  baseAt = performance.now();
+  send({ cmd: "seek", to });
+}
+
+// dragTo captures the value from "input": render() can't overwrite it if "pointerup" races "change".
+bar.addEventListener("pointerdown", () => { dragging = true; dragTo = null; });
+bar.addEventListener("input", () => { dragging = true; dragTo = +bar.value; show(dragTo); });
+function release() {
+  if (dragTo != null) seek(dragTo);
+  dragTo = null;
+  dragging = false;
+  render();
+  tick();
+}
+bar.addEventListener("change", release);
+// Fallback when "change" never fires (tap without movement, cancelled gesture).
+for (const ev of ["pointerup", "pointercancel"]) bar.addEventListener(ev, () => setTimeout(() => { if (dragging) release(); }, 250));
+
+$("rem").onclick = () => {
+  showTotal = !showTotal;
+  try { localStorage.rfTotal = showTotal ? "1" : "0"; } catch {}
+  render();
+};
 
 // ========== Input ==========
-// Button -> send(); navigator.vibrate(10) haptic where supported. Seek step 10 s (long-press 30 s).
-// Volume step 0.05, press-and-hold repeats.
+
+$("play").onclick = () => send({ cmd: "toggle" });
+$("prev").onclick = () => send({ cmd: "prev" });
+$("next").onclick = () => send({ cmd: "next" });
+$("fs").onclick = () => send({ cmd: "fs", on: !S?.fs });
+// Seek fires on release (click); holding does nothing for now.
+$("back").onclick = () => send({ cmd: "skip", by: -SKIP });
+$("fwd").onclick = () => send({ cmd: "skip", by: SKIP });
+repeat($("volup"), () => send({ cmd: "vol", by: VOL }));
+repeat($("voldown"), () => send({ cmd: "vol", by: -VOL }));
+document.addEventListener("contextmenu", (e) => e.preventDefault()); // long-press = repeat, not menu
+
+// ========== Connection ==========
+// EventSource reconnects by itself. CLOSED means a hard failure: the host restarted with a new
+// session token, so this URL is dead.
+
+function status(msg) {
+  $("status").textContent = msg;
+  document.body.classList.toggle("offline", !!msg);
+}
+const es = new EventSource("events");
+es.onmessage = (e) => { try { apply(JSON.parse(e.data)); } catch {} };
+es.onopen = () => status("");
+es.onerror = () => status(es.readyState === EventSource.CLOSED ? "Session ended. Scan the QR code again." : "Reconnecting…");
 </script>
 </body>
 </html>

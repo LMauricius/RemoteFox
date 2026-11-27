@@ -8,4 +8,4 @@ Holding a seek button currently does nothing; seek fires on release only. Decide
 
 ## [Feature] Volume level feedback
 
-Volume buttons give no visual feedback. Candidates: a brief percentage overlay or a thin level indicator next to the vertical buttons. `state.vol` and `state.muted` are already sent.
+Volume buttons give no visual feedback. Candidates: a brief percentage overlay or a thin level indicator inside the volume pill. `state.vol` and `state.muted` are already sent.

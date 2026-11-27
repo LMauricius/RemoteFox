@@ -1,6 +1,6 @@
 # RemoteFox
 
-Control video playback in Firefox from your phone. Open the extension popup, scan the QR code, and your phone becomes a remote for whatever is playing: play and pause, seeking, previous and next, volume and fullscreen. The controller shows the site's icon and name, and uses the video's artwork as its background.
+Control video playback in Firefox from your phone. Open the extension popup, scan the QR code, and your phone becomes a remote for whatever is playing: play and pause, seeking, previous and next, volume and fullscreen. The controller shows the site's icon and name, and shows the video's artwork at the top.
 
 Everything stays on your local network. No account, no cloud service and no app install on the phone.
 
@@ -39,8 +39,6 @@ Set the `REMOTEFOX_PORT` environment variable before starting Firefox to use ano
 3. Control playback from the phone.
 
 When several tabs have media, the tab that most recently started playing is controlled. A tab picker appears at the top of the controller.
-
-Tap the time on the right of the progress bar to switch between remaining and total time.
 
 ## How it works
 

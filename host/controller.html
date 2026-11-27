@@ -8,7 +8,13 @@
 <title>RemoteFox</title>
 <style>
   /* Tokens set from state.colors (contrast guaranteed by the extension's palette()). */
-  :root { --bg: #121212; --fg: #fff; --accent: #8ab4f8; color-scheme: dark; }
+  :root { --bg: #121212; --fg: #fff; --accent: #8ab4f8; --scrim: #000; color-scheme: dark; }
+  /* --scrim: inverse of --fg (text backing over art). #000 above is the fallback for engines without
+     relative colours; a plain fallback declaration can't do it (an unsupported value behind var()
+     unsets the property instead of falling back). */
+  @supports (color: rgb(from red r g b)) {
+    :root { --scrim: rgb(from var(--fg) calc(255 - r) calc(255 - g) calc(255 - b)); }
+  }
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
   body {
@@ -18,47 +24,70 @@
     transition: background-color .5s;
   }
 
-  /* Background layers: blurred cover tints the whole screen; crisp art at the top fades into --bg. */
-  #blur {
-    position: fixed; inset: -10%; background: var(--art, none) center / cover no-repeat;
-    filter: blur(48px) saturate(1.4); opacity: .4;
-  }
-  #art {
-    position: fixed; top: 0; left: 0; width: 100%; max-height: 60dvh; object-fit: cover;
-    -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent);
-  }
-  #art:not([src]) { display: none; }
-
-  /* Layout: header | site area (reserved, scrolls) | controls (thumb zone). */
+  /* Layout: tabs | hero (art + site + title) | site area (scrolls) | footer (controls, thumb zone).
+     Flex, not grid: the hidden #tabs drops out without shifting row assignments.
+     --fade: height of the footer's fade-in; the site area scrolls underneath it. */
   #app {
-    position: relative; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    position: relative; height: 100dvh; display: flex; flex-direction: column; --fade: 40px;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   }
+  /* Bubbles: 100cqw = the nav's content width, so (row - 2 gaps) / 2.3 shows 2.3 long titles;
+     the cut-off 0.3 hints at scrolling. Short titles stay compact (max-width, not width). */
+  #tabs {
+    container-type: inline-size; flex: none; display: flex; gap: 8px; overflow-x: auto;
+    padding: 12px 16px 0; scrollbar-width: none;
+  }
+  #tabs button {
+    flex: none; max-width: calc((100cqw - 16px) / 2.3); padding: 8px 12px; border-radius: 999px; font-size: 13px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #tabs button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+  /* Hero: art spans all three rows; site info (top) and title (bottom) overlay it. Rows, not one
+     stacked cell, so without art the two blocks sit apart instead of overlapping.
+     Text scrims use --scrim (opposite of the text colour), not the art-tinted --bg. */
+  /* minmax(0, 1fr): an auto column grows to the nowrap site name's width instead of ellipsizing. */
+  #hero { flex: none; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); margin-top: 12px; }
+  #art { grid-area: 1 / 1 / 4 / 2; display: block; width: 100%; max-height: 40dvh; object-fit: cover; }
+  #art:not([src]) { display: none; }
   header {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px;
-    background: linear-gradient(rgb(0 0 0 / .45), transparent);
+    grid-area: 1 / 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 16px 28px; background: linear-gradient(color-mix(in srgb, var(--scrim) 70%, transparent), transparent);
   }
   #icon { width: 28px; height: 28px; border-radius: 6px; object-fit: contain; }
   #icon:not([src]) { visibility: hidden; }
-  #site { font-weight: 600; text-shadow: 0 1px 3px rgb(0 0 0 / .6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #site-area { overflow: auto; padding: 0 16px; }
-  #tabs { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0; }
-  #tabs button {
-    flex: none; max-width: 60vw; padding: 8px 12px; border-radius: 999px; font-size: 13px;
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: rgb(0 0 0 / .45);
+  #site { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #meta {
+    grid-area: 3 / 1; padding: 28px 16px 12px;
+    background: linear-gradient(transparent, color-mix(in srgb, var(--scrim) 75%, transparent));
   }
-  #tabs button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+  #site-area { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px var(--fade); }
 
-  footer { padding: 12px 16px 20px; background: linear-gradient(transparent, var(--bg) 40%); }
-  #meta { padding-top: 24px; margin-bottom: 6px; }
+  /* Footer: overlaps the site area by --fade; its background fades in from transparent to --bg
+     so scrolled content disappears behind it. The blurred art tints the opaque part.
+     isolation + z-index -1 keep #blur above the footer background but behind the controls;
+     overflow clip hides the blur's soft edges (it extends 48px past the box).
+     Container: --u's cqw resolves wherever var(--u) is used (#row and its buttons), so the
+     container must be an ancestor of #row; the footer's content box is exactly the row width. */
+  footer {
+    position: relative; isolation: isolate; overflow: clip; container-type: inline-size;
+    margin-top: calc(-1 * var(--fade)); padding: var(--fade) 16px calc(16px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--bg) var(--fade));
+  }
+  /* Mask offsets by 48px: the blur box starts 48px above the footer. */
+  #blur {
+    position: absolute; inset: -48px; z-index: -1; background: var(--art, none) center / cover no-repeat;
+    filter: blur(48px) saturate(1.4); opacity: .4;
+    -webkit-mask-image: linear-gradient(transparent 48px, #000 calc(48px + var(--fade)));
+    mask-image: linear-gradient(transparent 48px, #000 calc(48px + var(--fade)));
+  }
   #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; }
   #artist { display: block; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   #progress {
-    display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+    margin-top: 8px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
     font-size: 13px; font-variant-numeric: tabular-nums;
   }
-  #rem { min-width: 4ch; text-align: right; cursor: pointer; }
+  #rem { text-align: right; }
   /* Range: 32px tall touch target, 4px track filled up to --p. Vendor pseudos need separate rules
      (one unknown selector invalidates the whole list). */
   #bar { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; --p: 0%; }
@@ -68,21 +97,27 @@
   #bar::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--fg); }
   #bar:disabled { opacity: .4; }
 
-  #row { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
-  #transport { flex: 1; display: flex; align-items: center; justify-content: space-between; }
-  #side { display: flex; flex-direction: column; gap: 8px; }
+  /* Button row: transport left, volume pill + fullscreen right. Every size derives from --u so the
+     row always fits: 4 + 1.4 (play) + 2 (pill) + 1 (fs) buttons + 1.25 gaps = 9.65u <= 100cqw. */
+  #row { display: flex; align-items: center; gap: calc(var(--u) * .25); --u: min(48px, 100cqw / 9.65); }
+  #transport { display: flex; align-items: center; gap: calc(var(--u) * .125); margin-right: auto; }
   button {
     border: 0; padding: 0; font: inherit; color: var(--fg); background: rgb(255 255 255 / .12);
     border-radius: 50%; cursor: pointer; touch-action: manipulation;
   }
-  .ic { width: 48px; height: 48px; display: grid; place-items: center; }
-  .ic svg { width: 26px; height: 26px; fill: currentColor; }
-  #play { width: 68px; height: 68px; background: var(--accent); color: var(--bg); }
-  #play svg { width: 38px; height: 38px; }
+  .ic { width: var(--u); height: var(--u); display: grid; place-items: center; }
+  .ic svg { width: 55%; height: 55%; fill: currentColor; }
+  #play { width: calc(var(--u) * 1.4); height: calc(var(--u) * 1.4); background: var(--accent); color: var(--bg); }
   button:active { transform: scale(.92); background: rgb(255 255 255 / .24); }
   #play:active { background: var(--accent); filter: brightness(1.15); }
+  /* Volume pill: one rounded rect cut in half; the halves only change background when pressed
+     (scaling would break the pill outline). */
+  #vol { display: flex; border-radius: 999px; overflow: hidden; background: rgb(255 255 255 / .12); }
+  #vol button { border-radius: 0; background: none; }
+  #vol button:active { transform: none; background: rgb(255 255 255 / .12); }
+  #volup { box-shadow: inset 1px 0 rgb(255 255 255 / .2); }
   button:disabled { opacity: .35; pointer-events: none; }
-  .gone { visibility: hidden; }
+  .gone { display: none; } /* collapse, so seek/play stay flush left when the site has no prev */
 
   #status {
     position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%);
@@ -106,28 +141,25 @@
   <symbol id="i-fsexit" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></symbol>
 </defs></svg>
 
-<div id="blur"></div><img id="art" alt="">
-
 <div id="app">
-  <header>
-    <img id="icon" alt="">                <!-- top-left: site icon -->
-    <span id="site">RemoteFox</span>      <!-- top-right: site name -->
-  </header>
+  <nav id="tabs" hidden></nav>            <!-- tab picker, shown when state.tabs.length > 1 -->
+  <section id="hero">
+    <img id="art" alt="">                 <!-- first: header and meta paint over it -->
+    <header>
+      <img id="icon" alt="">              <!-- left: site icon -->
+      <span id="site">RemoteFox</span>    <!-- right: site name -->
+    </header>
+    <div id="meta"><b id="title">Nothing playing</b><span id="artist"></span></div>
+  </section>
 
   <main id="site-area">
-    <nav id="tabs" hidden></nav>          <!-- tab picker, shown when state.tabs.length > 1 -->
     <!-- Placeholder: site-specific buttons rendered from state.actions ([{id, label, icon, on}],
          adapter API in extension/adapters/registry.js) go here; each sends {cmd:"action", id}.
          Not implemented until adapters exist. -->
   </main>
 
   <footer>
-    <div id="meta"><b id="title">Nothing playing</b><span id="artist"></span></div>
-    <div id="progress">
-      <span id="cur">0:00</span>
-      <input id="bar" type="range" min="0" max="0" step="any" value="0" aria-label="Position" disabled>
-      <span id="rem" role="button" aria-label="Toggle remaining or total time">0:00</span>
-    </div>
+    <div id="blur"></div>                 <!-- backdrop for the controls -->
     <div id="row">
       <div id="transport">
         <button class="ic" id="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
@@ -136,11 +168,16 @@
         <button class="ic" id="fwd" aria-label="Forward 5 seconds"><svg><use href="#i-fwd"/></svg></button>
         <button class="ic" id="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
       </div>
-      <div id="side">                     <!-- vertical column at the thumb edge -->
-        <button class="ic" id="volup" aria-label="Volume up"><svg><use href="#i-volup"/></svg></button>
+      <div id="vol" role="group" aria-label="Volume">
         <button class="ic" id="voldown" aria-label="Volume down"><svg><use href="#i-voldown"/></svg></button>
-        <button class="ic" id="fs" aria-label="Fullscreen"><svg><use href="#i-fs"/></svg></button>
+        <button class="ic" id="volup" aria-label="Volume up"><svg><use href="#i-volup"/></svg></button>
       </div>
+      <button class="ic" id="fs" aria-label="Fullscreen"><svg><use href="#i-fs"/></svg></button>
+    </div>
+    <div id="progress">
+      <span id="cur">0:00</span>
+      <input id="bar" type="range" min="0" max="0" step="any" value="0" aria-label="Position" disabled>
+      <span id="rem">--:--</span>          <!-- -remaining / length -->
     </div>
   </footer>
 </div>
@@ -190,8 +227,6 @@ function repeat(btn, fn) {
 
 let S = null, base = 0, baseAt = 0, artHash = null, iconHash = null, tabsKey = "";
 let dragging = false, dragTo = null, hold = null; // hold = {to, until}: seek sent, not yet confirmed
-let showTotal = false;
-try { showTotal = localStorage.rfTotal === "1"; } catch {}
 
 /** Interpolated position between states. */
 function pos() {
@@ -269,7 +304,7 @@ function show(p) {
   bar.value = p;
   bar.style.setProperty("--p", d ? `${(p / d) * 100}%` : "0%");
   $("cur").textContent = fmt(p);
-  $("rem").textContent = !d ? (S?.live ? "LIVE" : "--:--") : showTotal ? fmt(d) : `-${fmt(d - p)}`;
+  $("rem").textContent = !d ? (S?.live ? "LIVE" : "--:--") : `-${fmt(d - p)} / ${fmt(d)}`;
 }
 
 function render() {
@@ -305,12 +340,6 @@ function release() {
 bar.addEventListener("change", release);
 // Fallback when "change" never fires (tap without movement, cancelled gesture).
 for (const ev of ["pointerup", "pointercancel"]) bar.addEventListener(ev, () => setTimeout(() => { if (dragging) release(); }, 250));
-
-$("rem").onclick = () => {
-  showTotal = !showTotal;
-  try { localStorage.rfTotal = showTotal ? "1" : "0"; } catch {}
-  render();
-};
 
 // ========== Input ==========
 

@@ -4,12 +4,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#121212">
+<meta name="theme-color" content="#000">
 <title>RemoteFox</title>
 <style>
   /* Tokens set from state.colors (contrast guaranteed by the extension's palette()). */
   :root { --bg: #121212; --fg: #fff; --accent: #8ab4f8; --scrim: #000; color-scheme: dark; }
-  /* --scrim: inverse of --fg (text backing over art). #000 above is the fallback for engines without
+  /* --scrim: inverse of --fg; the page background and the text backing over art (--bg only colours
+     the play icon, so the page doesn't shift with the art). #000 above is the fallback for engines without
      relative colours; a plain fallback declaration can't do it (an unsupported value behind var()
      unsets the property instead of falling back). */
   @supports (color: rgb(from red r g b)) {
@@ -18,10 +19,9 @@
   * { box-sizing: border-box; margin: 0; }
   html, body { height: 100%; }
   body {
-    background: var(--bg); color: var(--fg); font: 15px/1.35 system-ui, sans-serif;
+    background: var(--scrim); color: var(--fg); font: 15px/1.35 system-ui, sans-serif;
     overflow: hidden; overscroll-behavior: none; user-select: none;
     -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
-    transition: background-color .5s;
   }
 
   /* Layout: tabs | hero (art + site + title) | site area (scrolls) | footer (controls, thumb zone).
@@ -42,8 +42,7 @@
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   /* Hero: art spans all three rows; site info (top) and title (bottom) overlay it. Rows, not one
-     stacked cell, so without art the two blocks sit apart instead of overlapping.
-     Text scrims use --scrim (opposite of the text colour), not the art-tinted --bg. */
+     stacked cell, so without art the two blocks sit apart instead of overlapping. */
   /* minmax(0, 1fr): an auto column grows to the nowrap site name's width instead of ellipsizing. */
   #hero { flex: none; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); margin-top: 12px; }
   #art { grid-area: 1 / 1 / 4 / 2; display: block; width: 100%; max-height: 40dvh; object-fit: cover; }
@@ -61,16 +60,18 @@
   }
   #site-area { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px var(--fade); }
 
-  /* Footer: overlaps the site area by --fade; its background fades in from transparent to --bg
+  /* Footer: overlaps the site area by --fade; its background fades in from transparent to --scrim
      so scrolled content disappears behind it. The blurred art tints the opaque part.
      isolation + z-index -1 keep #blur above the footer background but behind the controls;
      overflow clip hides the blur's soft edges (it extends 48px past the box).
-     Container: --u's cqw resolves wherever var(--u) is used (#row and its buttons), so the
-     container must be an ancestor of #row; the footer's content box is exactly the row width. */
+     Container: --u's cqw resolves wherever var(--u) is used (both button lines), so the container
+     must be their ancestor; the footer's content box is exactly the row width.
+     --u: main row is 6.4 buttons (prev, 1.4 play, next, 2 pill, fs) + .75 gaps + .25 slack = 7.4u. */
   footer {
+    --u: min(48px, 100cqw / 7.4);
     position: relative; isolation: isolate; overflow: clip; container-type: inline-size;
     margin-top: calc(-1 * var(--fade)); padding: var(--fade) 16px calc(16px + env(safe-area-inset-bottom));
-    background: linear-gradient(transparent, var(--bg) var(--fade));
+    background: linear-gradient(transparent, var(--scrim) var(--fade));
   }
   /* Mask offsets by 48px: the blur box starts 48px above the footer. */
   #blur {
@@ -82,23 +83,32 @@
   #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; }
   #artist { display: block; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  #progress {
-    margin-top: 8px; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
-    font-size: 13px; font-variant-numeric: tabular-nums;
-  }
-  #rem { text-align: right; }
+  /* Bar spans the full width; the line below it holds elapsed, seek buttons (left) and autoplay +
+     remaining (right, pushed by the slot's auto margin). Flat on purpose: the times never shrink
+     or wrap (nowrap, flex: none), and the buttons share the space left over equally: each starts
+     at .75u and shrinks (square via aspect-ratio) only when long h:mm:ss times need the room.
+     No gap above the line: the bar's 32px touch target already pads the 4px track.
+     .slot: reserved, invisible space for buttons not implemented yet (keeps the layout stable). */
+  #progress { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #line { display: flex; align-items: center; gap: calc(var(--u) * .125); }
+  #cur, #rem { flex: none; }
+  #cur { margin-right: 6px; }
+  #rem { margin-left: 6px; }
+  #line .ic { flex: 0 1 calc(var(--u) * .75); min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
+  #autoplay { margin-left: auto; }
+  .slot { visibility: hidden; }
   /* Range: 32px tall touch target, 4px track filled up to --p. Vendor pseudos need separate rules
      (one unknown selector invalidates the whole list). */
-  #bar { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; --p: 0%; }
+  #bar { display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; --p: 0%; }
   #bar::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p), rgb(255 255 255 / .25) var(--p)); }
   #bar::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p), rgb(255 255 255 / .25) var(--p)); }
   #bar::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--fg); }
   #bar::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--fg); }
   #bar:disabled { opacity: .4; }
 
-  /* Button row: transport left, volume pill + fullscreen right. Every size derives from --u so the
-     row always fits: 4 + 1.4 (play) + 2 (pill) + 1 (fs) buttons + 1.25 gaps = 9.65u <= 100cqw. */
-  #row { display: flex; align-items: center; gap: calc(var(--u) * .25); --u: min(48px, 100cqw / 9.65); }
+  /* Button row: transport left, volume pill + fullscreen right. Every size derives from --u
+     (see footer) so the row always fits. */
+  #row { display: flex; align-items: center; gap: calc(var(--u) * .25); }
   #transport { display: flex; align-items: center; gap: calc(var(--u) * .125); margin-right: auto; }
   button {
     border: 0; padding: 0; font: inherit; color: var(--fg); background: rgb(255 255 255 / .12);
@@ -116,7 +126,7 @@
   #vol button:active { transform: none; background: rgb(255 255 255 / .12); }
   #volup { box-shadow: inset 1px 0 rgb(255 255 255 / .2); }
   button:disabled { opacity: .35; pointer-events: none; }
-  .gone { display: none; } /* collapse, so seek/play stay flush left when the site has no prev */
+  .gone { display: none; } /* collapse, so play stays flush left when the site has no prev */
 
   #status {
     position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%);
@@ -162,9 +172,7 @@
     <div id="row">
       <div id="transport">
         <button class="ic" id="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
-        <button class="ic" id="back" aria-label="Back 5 seconds"><svg><use href="#i-back"/></svg></button>
         <button class="ic" id="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
-        <button class="ic" id="fwd" aria-label="Forward 5 seconds"><svg><use href="#i-fwd"/></svg></button>
         <button class="ic" id="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
       </div>
       <div id="vol" role="group" aria-label="Volume">
@@ -174,9 +182,16 @@
       <button class="ic" id="fs" aria-label="Fullscreen"><svg><use href="#i-fs"/></svg></button>
     </div>
     <div id="progress">
-      <span id="cur">0:00</span>
       <input id="bar" type="range" min="0" max="0" step="any" value="0" aria-label="Position" disabled>
-      <span id="rem">--:--</span>          <!-- -remaining / length -->
+      <div id="line">
+        <span id="cur">0:00</span>
+        <button class="ic" id="back" aria-label="Back 5 seconds"><svg><use href="#i-back"/></svg></button>
+        <span class="ic slot" id="chapters"></span>  <!-- reserved -->
+        <button class="ic" id="fwd" aria-label="Forward 5 seconds"><svg><use href="#i-fwd"/></svg></button>
+        <span class="ic slot" id="speed"></span>     <!-- reserved -->
+        <span class="ic slot" id="autoplay"></span>  <!-- reserved: autoplay next -->
+        <span id="rem">--:--</span>                  <!-- -remaining / length -->
+      </div>
     </div>
   </footer>
 </div>
@@ -245,7 +260,8 @@ function apply(s) {
   // --- Colours + images ---
   const c = s.colors || {};
   for (const k of ["bg", "fg", "accent"]) if (c[k]) root.style.setProperty(`--${k}`, c[k]);
-  if (c.bg) document.querySelector('meta[name="theme-color"]').content = c.bg;
+  // Computed value resolves the relative-colour --scrim (a custom property read returns it unresolved).
+  if (c.fg) document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.body).backgroundColor;
   const art = HASH.test(s.art) ? s.art : null;
   if (art !== artHash) {
     artHash = art;

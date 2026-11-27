@@ -58,7 +58,7 @@ Every command is a JSON object with a `cmd` field. The host rejects unknown name
 | `mute` | none | Toggle mute. |
 | `fs` | `on` (bool) | Fullscreen on or off. |
 | `action` | `id` | Run a site-specific action. Reserved for site adapters. |
-| `tab` | `id` | Control another tab. The next tab that starts playing takes over again. |
+| `tab` | `id` | Control another tab and bring it to the front in Firefox. The next tab that starts playing takes over again. |
 
 Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
 

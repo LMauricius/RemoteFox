@@ -41,7 +41,6 @@
     flex: none; max-width: calc((100cqw - 16px) / 2.3); padding: 8px 12px; border-radius: 999px; font-size: 13px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  #tabs button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
   /* Hero: art spans all three rows; site info (top) and title (bottom) overlay it. Rows, not one
      stacked cell, so without art the two blocks sit apart instead of overlapping.
      Text scrims use --scrim (opposite of the text colour), not the art-tinted --bg. */
@@ -142,7 +141,7 @@
 </defs></svg>
 
 <div id="app">
-  <nav id="tabs" hidden></nav>            <!-- tab picker, shown when state.tabs.length > 1 -->
+  <nav id="tabs" hidden></nav>            <!-- tab picker: other media tabs; hidden when there are none -->
   <section id="hero">
     <img id="art" alt="">                 <!-- first: header and meta paint over it -->
     <header>
@@ -282,13 +281,12 @@ function renderTabs(tabs) {
   const key = JSON.stringify(tabs);
   if (key === tabsKey) return;
   tabsKey = key;
-  const nav = $("tabs");
-  nav.hidden = tabs.length < 2;
-  nav.replaceChildren(...tabs.map((t) => {
+  const nav = $("tabs"), others = tabs.filter((t) => !t.on); // controlled tab is already the hero
+  nav.hidden = !others.length;
+  nav.replaceChildren(...others.map((t) => {
     const b = document.createElement("button");
     b.textContent = t.title || t.site;
     b.title = t.site;
-    b.setAttribute("aria-pressed", String(!!t.on));
     b.onclick = () => send({ cmd: "tab", id: t.id });
     return b;
   }));

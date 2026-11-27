@@ -177,7 +177,7 @@ function status() {
 
 // ========== Target tracking ==========
 // Key `${tabId}:${frameId}`. Target = frame that most recently started playing; the phone's tab
-// picker overrides until the next "play" anywhere.
+// picker or activating a media tab in Firefox overrides until the next "play" anywhere.
 
 const frames = new Map(); // key -> {tabId, frameId, tab, snap, played}
 let target = null;
@@ -202,12 +202,23 @@ function retarget() {
   target = best;
 }
 
+/** Target the tab's most recently played frame. False when the tab has no media frames. */
+function selectTab(tabId) {
+  let best = null;
+  for (const [k, f] of frames) if (f.tabId === tabId && (!best || f.played > frames.get(best).played)) best = k;
+  if (!best) return false;
+  target = best;
+  schedule();
+  return true;
+}
+
 function dropFrames(pred) {
   for (const [k, f] of frames) if (pred(f)) frames.delete(k);
   if (!frames.has(target)) retarget();
   schedule();
 }
 
+browser.tabs.onActivated.addListener(({ tabId }) => selectTab(tabId));
 browser.tabs.onRemoved.addListener((tabId) => {
   if (fs?.tabId === tabId) unpin(false);
   dropFrames((f) => f.tabId === tabId);
@@ -272,9 +283,10 @@ function publish() {
 
 function onCmd(c) {
   if (c.cmd === "tab") {
-    let best = null;
-    for (const [k, f] of frames) if (f.tabId === Number(c.id) && (!best || f.played > frames.get(best).played)) best = k;
-    if (best) { target = best; schedule(); }
+    if (!selectTab(Number(c.id))) return;
+    // Bring the tab to the front: activate it, then raise its window (tab may have moved windows).
+    browser.tabs.update(Number(c.id), { active: true })
+      .then((t) => browser.windows.update(t.windowId, { focused: true })).catch(() => {});
     return;
   }
   const f = frames.get(target);

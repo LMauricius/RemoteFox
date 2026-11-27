@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Phone controller. Single file, no external requests (works offline on LAN). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<title>RemoteFox</title>
+<style>
+  /* Tokens set from state.colors: --bg, --fg, --accent.
+     Layers: body bg = --bg; #art = artwork cover + blur/scale; #scrim = gradient --bg 0%->85%
+     from top to bottom so the controls (bottom) always have contrast. Full height = 100dvh.
+     Grid rows: header (auto) | site area (1fr, scrolls) | controls (auto, safe-area padding). */
+</style>
+</head>
+<body>
+  <div id="art"></div><div id="scrim"></div>
+
+  <header>
+    <img id="icon" alt="">        <!-- top-left: site icon -->
+    <span id="site"></span>       <!-- top-right: site name -->
+  </header>
+
+  <main id="site-area">
+    <!-- Reserved for site-specific features: rendered from state.actions (adapter API),
+         plus the tab picker when state.tabs.length > 1. -->
+  </main>
+
+  <footer id="controls">
+    <div id="meta"><b id="title"></b><span id="artist"></span></div>
+    <div id="progress">
+      <span id="cur">0:00</span>
+      <input id="bar" type="range" min="0" step="0.1">   <!-- seek on change, not input -->
+      <span id="rem" title="tap: remaining / total">-0:00</span>
+    </div>
+    <div id="row">
+      <div id="transport">
+        <button id="prev"></button><button id="back"></button>
+        <button id="play"></button>
+        <button id="fwd"></button><button id="next"></button>
+      </div>
+      <div id="side">                <!-- vertical column at thumb edge -->
+        <button id="volup"></button><button id="voldown"></button><button id="fs"></button>
+      </div>
+    </div>
+  </footer>
+
+<script>
+// ========== Utilities ==========
+// fmt(sec): h:mm:ss / m:ss.  now(): interpolated position = t + (Date.now() - at) * rate when playing.
+// send(cmd): fetch POST cmd/, fire-and-forget; optimistic UI for play/vol.
+
+// ========== State ==========
+// EventSource("events"): onmessage -> apply(state). Auto-reconnects natively; show "offline" dim.
+// apply: text fields, colours -> CSS vars, art/icon src only when hash changes, hide prev/next
+// when !has.next/prev, render site-area.
+
+// ========== Progress ==========
+// rAF loop only while playing and page visible; skip bar updates while user drags.
+// #rem toggles remaining <-> total (persisted in localStorage, try/catch).
+
+// ========== Input ==========
+// Button -> send(); navigator.vibrate(10) haptic where supported. Seek step 10 s (long-press 30 s).
+// Volume step 0.05, press-and-hold repeats.
+</script>
+</body>
+</html>

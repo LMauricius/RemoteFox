@@ -2,7 +2,7 @@
 
 Control video playback in Firefox from your phone. Open the extension popup, scan the QR code, and your phone becomes a remote for whatever is playing: play and pause, seeking, previous and next, volume and fullscreen. The controller shows the site's icon and name, and shows the video's artwork at the top.
 
-Everything stays on your local network. No account, no cloud service and no app install on the phone.
+Control stays on your local network. No account, no cloud service and no app install on the phone. The only exception is thumbnails in site feature lists (such as YouTube recommendations), which the phone loads directly from the site.
 
 ## Requirements
 
@@ -39,6 +39,8 @@ Set the `REMOTEFOX_PORT` environment variable before starting Firefox to use ano
 3. Control playback from the phone.
 
 When several tabs have media, the tab that most recently started playing is controlled. A tab picker appears at the top of the controller.
+
+Below the progress bar you can change the playback speed and, on supported sites, skip chapters (tap for the next one, hold for the previous one) and toggle the site's autoplay. On YouTube, tabs below the artwork list recommended videos and the current playlist. Tap an entry to play it, or add a recommendation to YouTube's queue.
 
 ## How it works
 

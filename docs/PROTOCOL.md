@@ -1,6 +1,6 @@
 # RemoteFox Protocol
 
-RemoteFox has four parts. A content script tracks media in each frame, and the background script picks the active one. A native host serves the controller page on the local network, and the phone runs that controller.
+RemoteFox has four parts. A content script tracks media in each frame, and the background script picks the active one. A native host serves the controller page on the local network, and the phone runs that controller. Optional site adapters extend the content script with site features.
 
 ```mermaid
 flowchart LR
@@ -9,6 +9,8 @@ flowchart LR
   Host <-- "native messaging (stdio)" --> BG["Background script"]
   BG <-- "runtime messages" --> CS["Content script (isolated world)"]
   CS <-- "rf:ms / rf:call events" --> Hook["Hook (main world)"]
+  CS <-- "function calls" --> Adapter["Site adapter (optional)"]
+  Phone -- "thumbnails (https)" --> CDN["Site image host"]
 ```
 
 ## Endpoints
@@ -18,14 +20,14 @@ Every path starts with the session token. Anything else receives a plain 404.
 | Method and path | Purpose |
 |---|---|
 | `GET /<token>/` | The controller page. |
-| `GET /<token>/events` | Server-sent events; each message is one full state object. The latest state is replayed on connect. |
+| `GET /<token>/events` | Server-sent events on two named channels, `state` and `features`. Each message carries one full object. The latest message of each channel is replayed on connect. |
 | `POST /<token>/cmd` | One command as `application/json`, at most 1 KiB. Responds with 204. |
 | `GET /<token>/art/<hash>` | Current artwork (JPEG, at most 512 px). |
 | `GET /<token>/icon/<hash>` | Current site icon (PNG, at most 128 px). |
 
 ## State
 
-The background script sends one state object whenever something changes, at most ten times per second. During playback it also sends one every five seconds, which corrects drift caused by buffering. When nothing is playing, the state is `{idle: true, tabs, colors}`.
+The `state` channel carries one object whenever something changes, at most ten times per second. During playback it also sends one every five seconds, which corrects drift caused by buffering. When nothing is playing, the state is `{idle: true, tabs, colors}`.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -39,10 +41,22 @@ The background script sends one state object whenever something changes, at most
 | `site` | string | Site name. |
 | `art`, `icon` | string or null | Content hashes of the current images. |
 | `colors` | `{bg, fg, accent}` | CSS colours derived from the artwork. Text in `fg` on `bg` and `bg` on `accent` both meet WCAG AA contrast. |
-| `has` | `{next, prev}` | Whether next and previous are available. |
+| `has` | `{next, prev, chapters}` | Whether next and previous track, and chapter skipping, are available. |
+| `autoplay` | bool or null | The site's own autoplay setting; null when the site exposes none. |
 | `fs` | bool | Fullscreen is active for this tab. |
 | `actions` | `[{id, label, icon, on}]` | Site-specific actions. Reserved for site adapters; currently always empty. |
 | `tabs` | `[{id, title, site, on}]` | Tabs with media; `on` marks the controlled one. |
+
+## Features
+
+The `features` channel carries the controlled frame's feature lists, which the controller shows as tabs below the artwork. It is sent only when the lists change, and an empty array means there are none. Features come from site adapters; their API is documented in `extension/adapters/registry.js`. When an adapter reports chapters, the content script adds a Chapters feature (id `chapters`) whose entries seek to the chapter start; the playing chapter is marked within five seconds of a boundary.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id`, `label` | string | Feature identifier and tab label. |
+| `kind` | string | Renderer on the controller. Only `list` exists, and it is the default. |
+| `empty` | string | Text shown when the list has no items. |
+| `items` | `[{id, title, sub, thumb, badge, on, acts}]` | List entries. `thumb` is an https image URL that the phone loads directly; `badge` overlays it (for example, a duration). `on` marks the playing entry. `acts` are buttons `{id, icon, label}` beside the entry. |
 
 ## Commands
 
@@ -56,9 +70,13 @@ Every command is a JSON object with a `cmd` field. The host rejects unknown name
 | `next`, `prev` | none | The site's own Media Session handler. |
 | `vol` | `by` (signed) | Relative volume change, clamped to 0 to 1. Raising the volume unmutes. |
 | `mute` | none | Toggle mute. |
+| `rate` | `to` | Playback rate. |
+| `chapter` | `by` (signed) | Next chapter when positive. When negative, restart the current chapter, or go to the previous one if less than three seconds have played. |
+| `autoplay` | `on` (bool) | Set the site's autoplay. |
 | `fs` | `on` (bool) | Fullscreen on or off. |
 | `action` | `id` | Run a site-specific action. Reserved for site adapters. |
 | `tab` | `id` | Control another tab and bring it to the front in Firefox. The next tab that starts playing takes over again. |
+| `item` | `feat`, `id`, `act` (optional) | Tap a feature entry, or one of its buttons when `act` is given. |
 
 Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
 
@@ -71,7 +89,7 @@ Browsers only allow real element fullscreen in response to a user gesture, and a
 Each host session generates a random 128-bit token. Restarting the browser invalidates old QR codes, and the controller then shows that the session has ended. Anyone on the local network who knows the current URL can control playback, so treat the QR code like a password. The host additionally:
 
 - compares tokens in constant time and sends `Referrer-Policy: no-referrer`;
-- serves the page with a strict Content Security Policy;
+- serves the page with a strict Content Security Policy (images may also load from https hosts, for feature thumbnails);
 - serves only images that the extension re-encoded itself, with `nosniff`;
 - accepts commands only as JSON, so cross-site form posts fail the CORS preflight;
 - caps the number of event streams at eight.

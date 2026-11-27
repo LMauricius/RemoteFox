@@ -1,5 +1,6 @@
 <!doctype html>
-<!-- Phone controller. Single file, no external requests (works offline on LAN). -->
+<!-- Phone controller. Single file. The only external requests are site thumbnails in feature lists
+     (loaded straight from the site's image host); everything else works offline on the LAN. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -24,9 +25,9 @@
     -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   }
 
-  /* Layout: tabs | hero (art + site + title) | site area (scrolls) | footer (controls, thumb zone).
+  /* Layout: tabs | scroll (hero, sticky feature tabs, feature page) | footer (controls, thumb zone).
      Flex, not grid: the hidden #tabs drops out without shifting row assignments.
-     --fade: height of the footer's fade-in; the site area scrolls underneath it. */
+     --fade: height of the footer's fade-in; the scroll area runs underneath it. */
   #app {
     position: relative; height: 100dvh; display: flex; flex-direction: column; --fade: 40px;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -44,7 +45,7 @@
   /* Hero: art spans all three rows; site info (top) and title (bottom) overlay it. Rows, not one
      stacked cell, so without art the two blocks sit apart instead of overlapping. */
   /* minmax(0, 1fr): an auto column grows to the nowrap site name's width instead of ellipsizing. */
-  #hero { flex: none; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); margin-top: 12px; }
+  #hero { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); margin-top: 12px; }
   #art { grid-area: 1 / 1 / 4 / 2; display: block; width: 100%; max-height: 40dvh; object-fit: cover; }
   #art:not([src]) { display: none; }
   header {
@@ -58,7 +59,33 @@
     grid-area: 3 / 1; padding: 28px 16px 12px;
     background: linear-gradient(transparent, color-mix(in srgb, var(--scrim) 75%, transparent));
   }
-  #site-area { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px var(--fade); }
+  #scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: var(--fade); }
+
+  /* Feature tabs stick to the top of #scroll once the hero has scrolled away; the opaque
+     background hides the list passing underneath. */
+  #ftabs {
+    position: sticky; top: 0; z-index: 1; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+    padding: 12px 16px; background: var(--scrim);
+  }
+  #ftabs button { flex: none; padding: 8px 14px; border-radius: 999px; font-size: 14px; }
+  #ftabs [aria-selected="true"] { background: var(--accent); color: var(--bg); }
+  #fpage { padding: 0 16px 12px; }
+  .empty { padding: 24px 0; text-align: center; opacity: .6; }
+
+  /* List view row: [thumb + text] as one button, item actions as sibling buttons (buttons can't nest). */
+  .item { display: flex; align-items: center; gap: 4px; }
+  .item .main {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 4px;
+    border-radius: 10px; background: none; text-align: left;
+  }
+  .item .main:active, .item.on .main { transform: none; background: rgb(255 255 255 / .12); }
+  .thumb { position: relative; flex: none; width: 120px; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: rgb(255 255 255 / .08); }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .badge { position: absolute; right: 4px; bottom: 4px; padding: 0 4px; border-radius: 4px; background: rgb(0 0 0 / .8); color: #fff; font-size: 11px; }
+  .txt { min-width: 0; }
+  .txt b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; }
+  .txt small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; opacity: .7; }
+  .item .act { flex: none; width: 40px; height: 40px; background: none; }
 
   /* Footer: overlaps the site area by --fade; its background fades in from transparent to --scrim
      so scrolled content disappears behind it. The blurred art tints the opaque part.
@@ -83,12 +110,11 @@
   #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; }
   #artist { display: block; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Bar spans the full width; the line below it holds elapsed, seek buttons (left) and autoplay +
-     remaining (right, pushed by the slot's auto margin). Flat on purpose: the times never shrink
-     or wrap (nowrap, flex: none), and the buttons share the space left over equally: each starts
-     at .75u and shrinks (square via aspect-ratio) only when long h:mm:ss times need the room.
-     No gap above the line: the bar's 32px touch target already pads the 4px track.
-     .slot: reserved, invisible space for buttons not implemented yet (keeps the layout stable). */
+  /* Bar spans the full width; the line below it holds elapsed, seek, chapter and speed buttons
+     (left) and autoplay + remaining (right, pushed by autoplay's auto margin). Flat on purpose: the
+     times never shrink or wrap (nowrap, flex: none), and the buttons share the space left over
+     equally: each starts at .75u and shrinks (square via aspect-ratio) only when long h:mm:ss
+     times need the room. No gap above the line: the bar's 32px touch target already pads the 4px track. */
   #progress { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #line { display: flex; align-items: center; gap: calc(var(--u) * .125); }
   #cur, #rem { flex: none; }
@@ -96,7 +122,7 @@
   #rem { margin-left: 6px; }
   #line .ic { flex: 0 1 calc(var(--u) * .75); min-width: 0; width: auto; height: auto; aspect-ratio: 1; }
   #autoplay { margin-left: auto; }
-  .slot { visibility: hidden; }
+  #speed { font-size: calc(var(--u) * .22); font-weight: 600; }
   /* Range: 32px tall touch target, 4px track filled up to --p. Vendor pseudos need separate rules
      (one unknown selector invalidates the whole list). */
   #bar { display: block; -webkit-appearance: none; appearance: none; width: 100%; height: 32px; background: transparent; --p: 0%; }
@@ -125,6 +151,7 @@
   #vol button { border-radius: 0; background: none; }
   #vol button:active { transform: none; background: rgb(255 255 255 / .12); }
   #volup { box-shadow: inset 1px 0 rgb(255 255 255 / .2); }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
   button:disabled { opacity: .35; pointer-events: none; }
   .gone { display: none; } /* collapse, so play stays flush left when the site has no prev */
 
@@ -133,6 +160,14 @@
     padding: 6px 12px; border-radius: 999px; background: rgb(0 0 0 / .75); font-size: 13px; white-space: nowrap;
   }
   #status:empty { display: none; }
+
+  /* Picker popup (menu()): top layer + light dismiss from the Popover API; JS places it above its button. */
+  #menu {
+    position: fixed; inset: auto; margin: 0; padding: 6px; border: 0; border-radius: 12px;
+    background: color-mix(in srgb, var(--fg) 12%, var(--scrim)); color: var(--fg);
+  }
+  #menu button { display: block; width: 100%; padding: 8px 20px; border-radius: 8px; background: none; }
+  #menu [aria-checked="true"] { color: var(--accent); font-weight: 600; }
   body.offline #app { opacity: .5; }
 </style>
 </head>
@@ -148,23 +183,28 @@
   <symbol id="i-voldown" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12 2h6v2h-6z"/></symbol>
   <symbol id="i-fs" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></symbol>
   <symbol id="i-fsexit" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></symbol>
+  <symbol id="i-chapter" viewBox="0 0 24 24"><path d="M1.5 12a2 2 0 0 1 2-2h7.2l-2 4H3.5a2 2 0 0 1-2-2zm11.3 2 2-4h5.7a2 2 0 0 1 0 4zm-.2-9.5h2.2l-3.4 15H9.2z"/></symbol>
+  <symbol id="i-autoplay" viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></symbol>
+  <!-- Item action icons: adapters name them without the "i-" prefix (registry.js). -->
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M14 10H3v2h11zm0-4H3v2h11zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v-2H3z"/></symbol>
 </defs></svg>
 
 <div id="app">
   <nav id="tabs" hidden></nav>            <!-- tab picker: other media tabs; hidden when there are none -->
-  <section id="hero">
-    <img id="art" alt="">                 <!-- first: header and meta paint over it -->
-    <header>
-      <img id="icon" alt="">              <!-- left: site icon -->
-      <span id="site">RemoteFox</span>    <!-- right: site name -->
-    </header>
-    <div id="meta"><b id="title">Nothing playing</b><span id="artist"></span></div>
-  </section>
+  <main id="scroll">                      <!-- one scroll area: hero, feature tabs, feature page -->
+    <section id="hero">
+      <img id="art" alt="">               <!-- first: header and meta paint over it -->
+      <header>
+        <img id="icon" alt="">            <!-- left: site icon -->
+        <span id="site">RemoteFox</span>  <!-- right: site name -->
+      </header>
+      <div id="meta"><b id="title">Nothing playing</b><span id="artist"></span></div>
+    </section>
 
-  <main id="site-area">
-    <!-- Placeholder: site-specific buttons rendered from state.actions ([{id, label, icon, on}],
-         adapter API in extension/adapters/registry.js) go here; each sends {cmd:"action", id}.
-         Not implemented until adapters exist. -->
+    <!-- Placeholder: site action buttons from state.actions ([{id, label, icon, on}], each sends
+         {cmd:"action", id}) go between the hero and the feature tabs once an adapter provides them. -->
+    <nav id="ftabs" role="tablist" hidden></nav>  <!-- feature tabs (sticky) -->
+    <section id="fpage" role="tabpanel" hidden></section>
   </main>
 
   <footer>
@@ -186,16 +226,17 @@
       <div id="line">
         <span id="cur">0:00</span>
         <button class="ic" id="back" aria-label="Back 5 seconds"><svg><use href="#i-back"/></svg></button>
-        <span class="ic slot" id="chapters"></span>  <!-- reserved -->
+        <button class="ic" id="chapter" aria-label="Next chapter (hold: previous)"><svg><use href="#i-chapter"/></svg></button>
         <button class="ic" id="fwd" aria-label="Forward 5 seconds"><svg><use href="#i-fwd"/></svg></button>
-        <span class="ic slot" id="speed"></span>     <!-- reserved -->
-        <span class="ic slot" id="autoplay"></span>  <!-- reserved: autoplay next -->
+        <button class="ic" id="speed" aria-label="Playback speed">1×</button>
+        <button class="ic" id="autoplay" aria-label="Autoplay" aria-pressed="false"><svg><use href="#i-autoplay"/></svg></button>
         <span id="rem">--:--</span>                  <!-- -remaining / length -->
       </div>
     </div>
   </footer>
 </div>
 <p id="status"></p>
+<div id="menu" popover role="menu"></div>
 
 <script>
 "use strict";
@@ -204,7 +245,8 @@
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, bar = $("bar");
 const HASH = /^[0-9a-f]{1,64}$/;
-const SKIP = 5, VOL = 0.05;
+const SKIP = 5, VOL = 0.05, RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const SVG = "http://www.w3.org/2000/svg";
 
 /** m:ss or h:mm:ss; floors so the display steps exactly on second boundaries. */
 function fmt(s) {
@@ -223,6 +265,49 @@ function send(cmd) {
 function icon(btn, id, label) {
   btn.querySelector("use").setAttribute("href", id);
   btn.setAttribute("aria-label", label);
+}
+
+/** createElement with class and text; feature views build every node with it (textContent only:
+ *  feature strings come from web pages). */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+/** <svg><use href="#i-name"></svg>; item action buttons are built at runtime, unlike the static ones. */
+function svgIcon(name) {
+  const svg = document.createElementNS(SVG, "svg"), use = document.createElementNS(SVG, "use");
+  use.setAttribute("href", `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+
+/** Tap vs. hold on one button (chapter: tap = next, hold = previous). The hold fires on its timer,
+ *  so it's felt (vibration) while still pressing; the release click is then swallowed.
+ *  Keyboard activation (no pointer events) is a tap. */
+function press(btn, tap, hold) {
+  let t = 0, held = false;
+  btn.addEventListener("pointerdown", () => { clearTimeout(t); held = false; t = setTimeout(() => { held = true; hold(); }, 500); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) btn.addEventListener(ev, () => clearTimeout(t));
+  btn.addEventListener("click", () => { if (!held) tap(); held = false; });
+}
+
+/** Pick one of opts ([{label, value, on}]) from a popup above btn. Shown before placing because
+ *  its width is only measurable once rendered; clamped to an 8px screen margin. */
+function menu(btn, opts, pick) {
+  const m = $("menu"), r = btn.getBoundingClientRect();
+  m.replaceChildren(...opts.map((o) => {
+    const b = el("button", "", o.label);
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", !!o.on);
+    b.onclick = () => { m.hidePopover(); pick(o.value); };
+    return b;
+  }));
+  m.showPopover?.(); // no Popover API (old engines): no picker
+  m.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - m.offsetWidth / 2), innerWidth - m.offsetWidth - 8)}px`;
+  m.style.bottom = `${innerHeight - r.top + 8}px`;
 }
 
 /** Press-and-hold repeat (volume). Keyboard activation (click with detail 0) fires once. */
@@ -278,6 +363,10 @@ function apply(s) {
 
   // --- Controls ---
   for (const b of document.querySelectorAll("footer button")) b.disabled = !!s.idle;
+  $("chapter").disabled ||= !s.has?.chapters;
+  $("autoplay").disabled ||= s.autoplay == null;
+  $("autoplay").setAttribute("aria-pressed", !!s.autoplay);
+  $("speed").textContent = `${+(s.rate || 1).toFixed(2)}×`;
   icon($("play"), s.playing ? "#i-pause" : "#i-play", s.playing ? "Pause" : "Play");
   icon($("fs"), s.fs ? "#i-fsexit" : "#i-fs", s.fs ? "Exit fullscreen" : "Fullscreen");
   $("prev").classList.toggle("gone", !s.has?.prev);
@@ -286,12 +375,12 @@ function apply(s) {
   bar.max = s.dur || 0;
 
   renderTabs(s.tabs || []);
-  // Placeholder: renderActions(s.actions) for site-specific buttons (see #site-area comment).
+  // Placeholder: renderActions(s.actions) for site action buttons (see the comment above #ftabs).
   render();
   tick();
 }
 
-// ========== Site area ==========
+// ========== Media tabs ==========
 
 function renderTabs(tabs) {
   const key = JSON.stringify(tabs);
@@ -306,6 +395,71 @@ function renderTabs(tabs) {
     b.onclick = () => send({ cmd: "tab", id: t.id });
     return b;
   }));
+}
+
+// ========== Features ==========
+// Tabbed lists from the site adapter (API in extension/adapters/registry.js), on their own SSE
+// channel. VIEWS maps a feature's kind to its renderer: a new site needs no change here, and a new
+// layout is one entry. The page rebuilds only when the shown feature's JSON changes.
+
+const VIEWS = { list: renderList }; // placeholder: further kinds (grid, text...) as sites need them
+let F = [], featSel = null, pageKey = "";
+
+function renderFeatures() {
+  const nav = $("ftabs"), page = $("fpage");
+  if (!F.some((f) => f.id === featSel)) featSel = F[0]?.id ?? null;
+  nav.hidden = page.hidden = !F.length;
+  nav.replaceChildren(...F.map((f) => {
+    const b = el("button", "", f.label);
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", f.id === featSel);
+    b.onclick = () => selectFeature(f.id);
+    return b;
+  }));
+  const f = F.find((x) => x.id === featSel), key = f ? JSON.stringify(f) : "";
+  if (key === pageKey) return;
+  pageKey = key;
+  page.replaceChildren(...(f ? VIEWS[f.kind ?? "list"]?.(f) ?? [] : []));
+}
+
+/** Switch tabs; when the tabs are stuck, jump to the new list's top instead of mid-list. */
+function selectFeature(id) {
+  featSel = id;
+  renderFeatures();
+  const sc = $("scroll"), top = $("ftabs").offsetTop;
+  if (sc.scrollTop > top) sc.scrollTop = top;
+}
+
+/** Rows: [thumb + badge | title, sub] taps {cmd:"item"}; each act adds a button with {act}. */
+function renderList(f) {
+  if (!f.items?.length) return [el("p", "empty", f.empty || "Nothing here")];
+  return f.items.map((it) => {
+    const row = el("div", it.on ? "item on" : "item"), main = el("button", "main"), txt = el("span", "txt");
+    main.onclick = () => send({ cmd: "item", feat: f.id, id: it.id });
+    if (it.thumb || it.badge) {
+      const th = el("span", "thumb");
+      if (/^https:\/\//.test(it.thumb)) { // CSP allows https images only; anything else is dropped here
+        const img = el("img");
+        img.alt = "";
+        img.loading = "lazy";
+        img.src = it.thumb;
+        th.append(img);
+      }
+      if (it.badge) th.append(el("span", "badge", it.badge));
+      main.append(th);
+    }
+    txt.append(el("b", "", it.title), el("small", "", it.sub));
+    main.append(txt);
+    row.append(main);
+    for (const a of it.acts ?? []) {
+      const b = el("button", "ic act");
+      b.setAttribute("aria-label", a.label);
+      b.append(svgIcon(a.icon));
+      b.onclick = () => send({ cmd: "item", feat: f.id, id: it.id, act: a.id });
+      row.append(b);
+    }
+    return row;
+  });
 }
 
 // ========== Progress ==========
@@ -364,6 +518,10 @@ $("fs").onclick = () => send({ cmd: "fs", on: !S?.fs });
 // Seek fires on release (click); holding does nothing for now.
 $("back").onclick = () => send({ cmd: "skip", by: -SKIP });
 $("fwd").onclick = () => send({ cmd: "skip", by: SKIP });
+press($("chapter"), () => send({ cmd: "chapter", by: 1 }), () => send({ cmd: "chapter", by: -1 }));
+$("speed").onclick = () => menu($("speed"), RATES.map((r) => ({ label: `${r}×`, value: r, on: r === S?.rate })),
+  (to) => send({ cmd: "rate", to }));
+$("autoplay").onclick = () => send({ cmd: "autoplay", on: !S?.autoplay });
 repeat($("volup"), () => send({ cmd: "vol", by: VOL }));
 repeat($("voldown"), () => send({ cmd: "vol", by: -VOL }));
 document.addEventListener("contextmenu", (e) => e.preventDefault()); // long-press = repeat, not menu
@@ -377,7 +535,11 @@ function status(msg) {
   document.body.classList.toggle("offline", !!msg);
 }
 const es = new EventSource("events");
-es.onmessage = (e) => { try { apply(JSON.parse(e.data)); } catch {} };
+es.addEventListener("state", (e) => { try { apply(JSON.parse(e.data)); } catch {} });
+es.addEventListener("features", (e) => {
+  try { const f = JSON.parse(e.data); F = Array.isArray(f) ? f : []; } catch { return; }
+  renderFeatures();
+});
 es.onopen = () => status("");
 es.onerror = () => status(es.readyState === EventSource.CLOSED ? "Session ended. Scan the QR code again." : "Reconnecting…");
 </script>

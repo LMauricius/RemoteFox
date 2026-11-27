@@ -25,3 +25,11 @@ Spawn `host/remotefox_host.py` with dummy arguments (`/fake/manifest remotefox@l
 # [Note] Release files
 
 Released: `extension/`, `host/`, `docs/`, `README.md`, `plans/`. Agent memory files stay out of the repository.
+
+# [Note] Phone loads site thumbnails directly
+
+Feature list thumbnails are fetched by the phone from the site's image host (CSP `img-src 'self' https:`), not re-encoded by the extension. This keeps the host's blob store at one image per kind and avoids bulk downloads in the background page. Artwork and icons still go through the extension, because their colours are needed and their URLs may be cookie-gated or `data:`. Trade-off: see `Issues/known-issues-site-adapters.md`.
+
+# [Note] Testing adapters against the live site
+
+Headless Firefox exposes WebDriver BiDi (`--remote-debugging-port`); a small Python client (`websockets`) can navigate to a page, pass the EU consent wall, and evaluate the adapter source in a sandbox realm (`script.callFunction` with `target.sandbox`). Sandboxes are Xray-wrapped like content scripts, so `wrappedJSObject` reads behave as in the extension. Probing this way found YouTube's camelCase class names and the menu click target.

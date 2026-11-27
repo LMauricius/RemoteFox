@@ -7,7 +7,7 @@ JSON between phone and extension. Stdlib only. Exits when Firefox closes stdin.
 
 Phone endpoints (all under /<token>/, anything else -> 404, no info leak):
   GET  /<token>/            controller.html
-  GET  /<token>/events      SSE stream of state (last state replayed on connect)
+  GET  /<token>/events      SSE stream, one named event per channel (latest of each replayed on connect)
   POST /<token>/cmd         JSON command, <= 1 KiB, forwarded to extension
   GET  /<token>/art/<hash>  current artwork bytes  (immutable, cacheable by hash)
   GET  /<token>/icon/<hash> current site icon bytes
@@ -18,7 +18,6 @@ import hmac
 import json
 import math
 import os
-import queue
 import re
 import secrets
 import shutil
@@ -36,11 +35,14 @@ TOKEN = secrets.token_urlsafe(16)  # per session: a browser restart invalidates 
 MAX_CLIENTS = 8
 MAX_CMD = 1024
 KEEPALIVE = 15
-CMDS = {"toggle", "play", "pause", "seek", "skip", "next", "prev", "vol", "mute", "fs", "action", "tab"}
+CMDS = {"toggle", "play", "pause", "seek", "skip", "next", "prev", "vol", "mute", "fs", "action", "tab",
+        "item", "chapter", "rate", "autoplay"}
+CHANNELS = {"state", "features"}  # extension message type == SSE event name == payload key
 BLOB_KINDS = {"art", "icon"}
 BLOB_MIMES = {"image/jpeg", "image/png"}  # never serve page-chosen types (e.g. text/html) from our origin
 HASH_RE = re.compile(r"[0-9a-f]{1,64}")
-CSP = ("default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+# img-src https: lets the phone load site thumbnails directly (plans/Issues/known-issues-site-adapters.md).
+CSP = ("default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 PAGE = (Path(__file__).resolve().parent / "controller.html").read_bytes()
 
@@ -126,35 +128,47 @@ def clean_cmd(obj):
     v = obj.get("id")
     if (isinstance(v, int) and not isinstance(v, bool)) or (isinstance(v, str) and len(v) <= 64):
         msg["id"] = v
+    for k in ("feat", "act"):
+        v = obj.get(k)
+        if isinstance(v, str) and len(v) <= 64:
+            msg[k] = v
     return msg
 
 # ========== Shared state ==========
-# Each SSE client owns a 1-slot mailbox holding the latest state frame. States are full snapshots,
-# so a slow phone just skips intermediates; the relay never blocks on a client.
+# Each SSE client owns a mailbox with one slot per channel, holding that channel's latest frame.
+# Frames are full snapshots, so a slow phone just skips intermediates, and a burst on one channel
+# never displaces another channel's frame. The relay never blocks on a client.
 
-_state = None   # bytes: last pre-encoded SSE frame
+_last = {}      # channel -> last pre-encoded SSE frame (replayed on connect)
 _blobs = {}     # kind -> (hash, mime, bytes)
 _subs = set()
-_subs_lock = threading.Lock()
+_subs_lock = threading.Lock()  # guards _last, _subs and every Box's frames
 
 
-def broadcast(frame):
+class Box:
+    __slots__ = ("frames", "ready")
+
+    def __init__(self):
+        self.frames = {}
+        self.ready = threading.Event()
+
+
+def broadcast(ch, frame):
     with _subs_lock:
-        subs = list(_subs)
-    for q in subs:
-        try:
-            q.put_nowait(frame)
-        except queue.Full:
-            try:
-                q.get_nowait()  # single producer (main thread), so the slot is free after this
-            except queue.Empty:
-                pass
-            q.put_nowait(frame)
+        _last[ch] = frame
+        for b in _subs:
+            b.frames[ch] = frame
+            b.ready.set()
 
 
-def clients_changed(delta, q):
+def clients_changed(delta, box):
     with _subs_lock:
-        (_subs.add if delta > 0 else _subs.discard)(q)
+        if delta > 0:
+            _subs.add(box)
+            box.frames = dict(_last)  # under the lock: no frame broadcast meanwhile can be missed
+            box.ready.set()
+        else:
+            _subs.discard(box)
         n = len(_subs)
     write_msg({"type": "clients", "n": n})
 
@@ -204,32 +218,33 @@ class Handler(BaseHTTPRequestHandler):
         self._send(404)
 
     def _events(self):
-        q = queue.Queue(1)
+        box = Box()
         with _subs_lock:
             full = len(_subs) >= MAX_CLIENTS
         if full:
             return self._send(503)
-        clients_changed(+1, q)
+        clients_changed(+1, box)
         self.close_connection = True
         try:
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            if _state:
-                self.wfile.write(_state)
             self.wfile.flush()
             while True:
-                try:
-                    frame = q.get(timeout=KEEPALIVE)
-                except queue.Empty:
-                    frame = b": k\n\n"  # comment frame: detects dead phones via write failure
-                self.wfile.write(frame)
+                if box.ready.wait(KEEPALIVE):
+                    with _subs_lock:
+                        box.ready.clear()
+                        frames, box.frames = box.frames, {}
+                    data = b"".join(frames.values())
+                else:
+                    data = b": k\n\n"  # comment frame: detects dead phones via write failure
+                self.wfile.write(data)
                 self.wfile.flush()
         except OSError:
             pass
         finally:
-            clients_changed(-1, q)
+            clients_changed(-1, box)
 
     def do_POST(self):
         if self._route() != ["cmd"]:
@@ -255,11 +270,9 @@ class Handler(BaseHTTPRequestHandler):
 # ========== Main ==========
 
 def on_ext_msg(m):
-    global _state
     t = m.get("type")
-    if t == "state":
-        _state = b"data: " + json.dumps(m["state"], separators=(",", ":")).encode() + b"\n\n"
-        broadcast(_state)
+    if t in CHANNELS:
+        broadcast(t, f"event: {t}\ndata: ".encode() + json.dumps(m[t], separators=(",", ":")).encode() + b"\n\n")
     elif t == "blob":
         if m.get("kind") in BLOB_KINDS and m.get("mime") in BLOB_MIMES and HASH_RE.fullmatch(m.get("hash", "")):
             _blobs[m["kind"]] = (m["hash"], m["mime"], base64.b64decode(m["b64"]))

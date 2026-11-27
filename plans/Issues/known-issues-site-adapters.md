@@ -1,0 +1,20 @@
+# [Bug] Controller loads images from any https host
+    Severity: security
+    File: host/remotefox_host.py
+
+The controller CSP allows `img-src https:` so feature thumbnails load straight from the site. An adapter that passes page-provided URLs lets the page choose hosts the phone contacts, which reveals the phone's IP address and what is being browsed. No data can leave through images beyond the URL itself. Adapters should derive thumbnail URLs from IDs on known hosts, as the YouTube adapter does.
+
+Useful:
+- [Note] Phone loads site thumbnails directly
+
+# [Bug] YouTube "Add to queue" flashes the menu on the PC
+    Severity: runtime
+    File: extension/adapters/youtube.js
+
+Queueing opens the item's menu in the page and clicks the entry, so the menu appears briefly on the PC. The view-model menu entries carry no command data, so the entry is matched by its icon path, with an English label fallback; if YouTube changes both, the menu opens and closes without effect.
+
+# [Bug] Feature lists rebuild on every change
+    Severity: latent
+    File: host/controller.html
+
+`renderFeatures()` replaces the whole page when the shown feature changes (for example, the playing queue item moves). Fine at 50 rows; long lists or rows with state (expanded items) would need keyed updates.

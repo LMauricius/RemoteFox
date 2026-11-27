@@ -9,6 +9,12 @@ const MEDIA_EVENTS = ["play", "pause", "ended", "seeked", "ratechange", "volumec
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const num = (x) => typeof x === "number" && Number.isFinite(x);
 
+/** m:ss or h:mm:ss; chapter start times shown in the Chapters tab. */
+function fmt(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(Math.floor(s % 60)).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`;
+}
+
 /** On-screen area; used to rank candidates (the big player beats thumbnails and previews). */
 function area(el) {
   const r = el.getBoundingClientRect();
@@ -71,8 +77,10 @@ function snapshot(v) {
     has: {
       next: ms.actions.includes("nexttrack") || !!adapter?.next,
       prev: ms.actions.includes("previoustrack") || !!adapter?.prev,
+      chapters: !!adapter?.chapters?.().length,
     },
-    actions: adapter?.actions?.() ?? [], // placeholder: always [] until adapters exist
+    autoplay: adapter?.autoplay?.() ?? null,
+    actions: adapter?.actions?.() ?? [], // reserved: no adapter provides actions yet
     played,
   };
 }
@@ -89,11 +97,45 @@ const call = (action, args) =>
 const has = (action) => ms.actions.includes(action);
 dispatchEvent(new CustomEvent("rf:ask")); // hook may have emitted before we listened
 
-// ========== Site adapter (placeholder) ==========
-// No adapters ship yet; rfAdapterFor() returns null and every adapter?.x() call is a no-op.
+// ========== Site adapter ==========
+// Without a matching adapter, rfAdapterFor() returns null and every adapter?.x() call is a no-op.
+// Features travel apart from snapshots: lists are large, snapshots frequent (5 s + every media event).
 
 const adapter = rfAdapterFor(location);
-adapter?.observe?.(() => push());
+let featsKey = "[]", extraKey = "";
+
+/** Adapter output may have changed (observe() fires on any DOM churn): push a snapshot only if
+ *  its adapter-derived fields differ; features check themselves. */
+function refresh() {
+  if (!video) return;
+  const k = JSON.stringify([adapter.autoplay?.(), adapter.chapters?.().length, adapter.actions?.()]);
+  if (k !== extraKey) { extraKey = k; push(); }
+  sendFeatures();
+}
+
+/** Chapters tab from adapter.chapters(); tap seeks (handled here, see run()). The playing chapter
+ *  follows the snapshot cadence, so its highlight moves within 5 s of a boundary. */
+function chaptersFeature() {
+  const c = adapter?.chapters?.() ?? [], t = video.currentTime;
+  if (!c.length) return null;
+  const cur = c.findLastIndex((x) => x.t <= t);
+  return {
+    id: "chapters", label: "Chapters",
+    items: c.map((x, i) => ({ id: String(i), title: x.title, sub: fmt(x.t), thumb: x.thumb, on: i === cur })),
+  };
+}
+
+/** Send the feature lists when they differ from the last sent ones. Called after each snapshot,
+ *  so background always holds the frame's entry before its features arrive. */
+function sendFeatures() {
+  const feats = video ? [...(adapter?.features?.() ?? []), chaptersFeature()].filter(Boolean) : [];
+  const k = JSON.stringify(feats);
+  if (k === featsKey) return;
+  featsKey = k;
+  browser.runtime.sendMessage({ type: "features", feats }).catch(() => {});
+}
+
+adapter?.observe?.(refresh);
 
 // ========== Push ==========
 // Coalesced per microtask: one media action fires several events (seeked + play + ...).
@@ -111,6 +153,7 @@ function push() {
     reported = !!video;
     browser.runtime.sendMessage({ type: "state", snap: video && snapshot(video) }).catch(() => {});
     played = false;
+    sendFeatures();
   });
 }
 
@@ -171,7 +214,21 @@ scan();
 // Media Session handlers first (same path as OS media keys, keeps site app state consistent),
 // element API as fallback.
 
-function run({ cmd, to, by, id, on }) {
+/** Seek to the next (by > 0) or previous chapter. Previous restarts the current chapter when more
+ *  than 3 s into it (like previous track), so a second press walks further back. */
+function chapter(by) {
+  const c = (adapter?.chapters?.() ?? []).map((x) => x.t), t = video.currentTime;
+  if (!c.length || !num(by)) return;
+  let to;
+  if (by > 0) to = c.find((s) => s > t + 0.5); // 0.5 s: a seek lands slightly before its target
+  else {
+    const i = c.findLastIndex((s) => s <= t);
+    to = i < 0 ? 0 : t - c[i] > 3 ? c[i] : c[Math.max(0, i - 1)];
+  }
+  if (to != null) run({ cmd: "seek", to });
+}
+
+function run({ cmd, to, by, id, on, feat, act }) {
   const v = video;
   const end = num(v.duration) ? v.duration : Infinity;
   switch (cmd) {
@@ -203,16 +260,26 @@ function run({ cmd, to, by, id, on }) {
     case "mute":
       v.muted = !v.muted;
       return;
+    case "rate":
+      if (num(to) && to > 0) v.playbackRate = clamp(to, 0.0625, 16); // engine-supported range
+      return;
+    case "chapter":
+      return chapter(by);
     case "fs":
       return on ? pin() : unpin();
+    case "autoplay":
+      return adapter?.setAutoplay?.(!!on);
+    case "item":
+      if (feat === "chapters") return void run({ cmd: "seek", to: adapter?.chapters?.()[+id]?.t });
+      return adapter?.item?.(feat, id, act);
     case "action":
-      return adapter?.run?.(id); // placeholder: no adapters ship yet
+      return adapter?.run?.(id); // reserved: no adapter provides actions yet
   }
 }
 
 browser.runtime.onMessage.addListener((m) => {
   switch (m.type) {
-    case "report": return video ? push() : scan(); // background (re)started and lost its state
+    case "report": featsKey = ""; return video ? push() : scan(); // background (re)started and lost its state
     case "pinframe": return pinFrame(m.child, m.on);
     case "cmd": return video ? run(m) : undefined;
   }

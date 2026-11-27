@@ -26,7 +26,7 @@
       "matches": ["<all_urls>"],
       "all_frames": true,
       "run_at": "document_start",
-      "js": ["adapters/registry.js", "content.js"]
+      "js": ["adapters/registry.js", "adapters/youtube.js", "content.js"]
     }
   ],
   "icons": { "48": "icons/icon.svg", "96": "icons/icon.svg" }

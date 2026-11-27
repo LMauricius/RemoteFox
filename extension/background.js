@@ -8,6 +8,7 @@
 //                 {type:"cmd", ...}            phone command, forwarded to target frame
 //                 {type:"ping"}                keepalive; incoming events keep the event page awake
 //   ext  -> host: {type:"state", state}        full controller state (see docs/PROTOCOL.md)
+//                 {type:"features", features}  target frame's feature lists, sent only on change
 //                 {type:"blob", kind:"art"|"icon", hash, mime, b64}   image the host serves to the phone
 "use strict";
 
@@ -137,6 +138,7 @@ let port = null, hostUrl = null, hostErr = null, fw = null, clients = 0, retry =
 function connect() {
   port = browser.runtime.connectNative("remotefox");
   hostHas = {};
+  featsSent = null;
   port.onMessage.addListener(onHost);
   port.onDisconnect.addListener((p) => {
     hostErr = hostErr || p.error?.message || "Native host disconnected";
@@ -179,7 +181,7 @@ function status() {
 // Key `${tabId}:${frameId}`. Target = frame that most recently started playing; the phone's tab
 // picker or activating a media tab in Firefox overrides until the next "play" anywhere.
 
-const frames = new Map(); // key -> {tabId, frameId, tab, snap, played}
+const frames = new Map(); // key -> {tabId, frameId, tab, snap, played, feats}
 let target = null;
 const keyOf = (tabId, frameId) => `${tabId}:${frameId}`;
 
@@ -187,12 +189,21 @@ function onSnapshot(snap, sender) {
   const { tab, frameId } = sender, key = keyOf(tab.id, frameId);
   if (!snap) frames.delete(key);
   else {
-    const played = snap.played ? Date.now() : frames.get(key)?.played ?? 0;
-    frames.set(key, { tabId: tab.id, frameId, tab, snap, played });
+    const old = frames.get(key), played = snap.played ? Date.now() : old?.played ?? 0;
+    frames.set(key, { tabId: tab.id, frameId, tab, snap, played, feats: old?.feats ?? NO_FEATS });
     if (snap.played || !frames.has(target)) target = key;
   }
   if (!frames.has(target)) retarget();
   schedule();
+}
+
+/** Content sends a new array only when its lists changed; publish() compares by identity.
+ *  A frame without an entry (no snapshot yet, or just removed) has nothing to attach them to. */
+function onFeatures(feats, { tab, frameId }) {
+  const key = keyOf(tab.id, frameId), f = frames.get(key);
+  if (!f) return;
+  f.feats = Array.isArray(feats) ? feats : NO_FEATS;
+  if (key === target) schedule();
 }
 
 /** Fall back to the most recently played remaining frame. */
@@ -231,7 +242,8 @@ browser.webNavigation.onCommitted.addListener(({ tabId, frameId }) =>
 // Throttled to <= 10/s. Position is extrapolated here, on the clock that produced `at`;
 // the phone uses arrival time as its base, so PC/phone clock skew never matters.
 
-let pubTimer = 0, lastPub = 0;
+const NO_FEATS = Object.freeze([]); // shared empty list: idle and adapter-less frames never resend
+let pubTimer = 0, lastPub = 0, featsSent = null;
 
 function schedule() {
   if (pubTimer) return;
@@ -271,12 +283,15 @@ function publish() {
       icon: images.icon.data?.hash ?? null,
       colors: images.art.data?.colors ?? DEFAULT_COLORS,
       has: s.has,
+      autoplay: s.autoplay,
       fs: fs?.tabId === f.tabId,
-      actions: s.actions, // placeholder: always [] until adapters exist
+      actions: s.actions, // reserved: no adapter provides actions yet
       tabs: tabsList(),
     };
   }
   port.postMessage({ type: "state", state });
+  const feats = f?.feats ?? NO_FEATS;
+  if (feats !== featsSent) port.postMessage({ type: "features", features: (featsSent = feats) });
 }
 
 // ========== Commands ==========
@@ -292,8 +307,7 @@ function onCmd(c) {
   const f = frames.get(target);
   if (!f) return;
   if (c.cmd === "fs") return setFullscreen(f, c.on ?? !fs).catch(console.error);
-  browser.tabs.sendMessage(f.tabId, { type: "cmd", cmd: c.cmd, to: c.to, by: c.by, id: c.id }, { frameId: f.frameId })
-    .catch(() => {});
+  browser.tabs.sendMessage(f.tabId, c, { frameId: f.frameId }).catch(() => {}); // host whitelisted its shape
 }
 
 // ========== Fullscreen ==========
@@ -345,6 +359,7 @@ async function unpin(alive) {
 browser.runtime.onMessage.addListener((m, sender) => {
   switch (m.type) {
     case "state": if (sender.tab) onSnapshot(m.snap, sender); return;
+    case "features": if (sender.tab) onFeatures(m.feats, sender); return;
     case "fsexit": if (fs) unpin(true).then(schedule); return;
     case "popup": return Promise.resolve(statusObj());
   }

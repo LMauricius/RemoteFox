@@ -24,3 +24,9 @@ Queueing opens the item's menu in the page and clicks the entry, so the menu app
     File: extension/content.js
 
 After `step()` changes the track, the walk stands at the new track's first chapter. A chained next within a second reads `chapters()` while the page may still show the old video's list, so it can seek to an old chapter time. A chained previous calls `previoustrack` possibly before the restart seek has landed; a site whose handler restarts tracks past a few seconds then restarts instead of going back. Both need taps faster than the site navigates or seeks.
+
+# [Bug] Subtitles availability is unverified and lags
+    Severity: latent
+    File: extension/adapters/youtube.js
+
+`subs()` treats a hidden `.ytp-subtitles-button` as "no captions". That YouTube hides the button with `display: none` for videos without captions is unverified on the live site. Its visibility changes through `style`, which the observer does not watch, so the controller learns of it with the next snapshot (within five seconds while playing, or on the next media event while paused).

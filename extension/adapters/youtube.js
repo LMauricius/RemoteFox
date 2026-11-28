@@ -1,5 +1,5 @@
-// YouTube adapter: recommendations, the native queue/playlist panel, chapters, autoplay, theater
-// mode, and the player's own volume, mute, speed and fullscreen. Everything goes through YouTube's own UI (clicks)
+// YouTube adapter: recommendations, the native queue/playlist panel, chapters, autoplay, subtitles,
+// theater mode, and the player's own volume, mute, speed and fullscreen. Everything goes through YouTube's own UI (clicks)
 // or its player API, so the site's state stays authoritative.
 // API: see registry.js.
 "use strict";
@@ -28,6 +28,7 @@
     chapterTitle: "h3",
     chapterTime: "#time",
     autonav: ".ytp-autonav-toggle-button",
+    subsBtn: ".ytp-subtitles-button",      // [aria-pressed]; hidden when the video has no captions
     watch: "ytd-watch-flexy",              // watch page; [theater] = theater mode, [hidden] off the watch page
     sizeBtn: ".ytp-size-button",           // theater toggle
     player: "movie_player",                // element id; watch page and embeds
@@ -207,6 +208,16 @@
       if (b && (b.getAttribute("aria-checked") === "true") !== on) b.click();
     },
 
+    /** The player's CC button: its own toggle keeps YouTube's saved caption preference in sync. */
+    subs() {
+      const b = document.querySelector(SEL.subsBtn);
+      return b?.checkVisibility() ? b.getAttribute("aria-pressed") === "true" : null;
+    },
+    setSubs(on) {
+      const b = document.querySelector(SEL.subsBtn);
+      if (b?.checkVisibility() && (b.getAttribute("aria-pressed") === "true") !== on) b.click();
+    },
+
     /** Theater mode; null in embeds, so the generic wide pin takes over there. */
     wide() {
       const w = watchPage();
@@ -259,13 +270,13 @@
     },
 
     /** The watched containers are created lazily by YouTube's SPA, so observe the whole document;
-     *  attributes only where state lives (autoplay switch, theater mode); page changes arrive with
+     *  attributes only where state lives (autoplay switch, CC button, theater mode); page changes arrive with
      *  yt-navigate-finish. content.js dedupes, so the 500 ms throttle bounds the cost of DOM churn. */
     observe(notify) {
       let t = 0;
       const kick = () => { if (!t) t = setTimeout(() => { t = 0; notify(); }, 500); };
       new MutationObserver(kick).observe(document, {
-        subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "theater"],
+        subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "aria-pressed", "theater"],
       });
       addEventListener("yt-navigate-finish", kick);
     },

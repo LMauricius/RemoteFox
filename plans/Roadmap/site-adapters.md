@@ -63,6 +63,15 @@ Item act on Queue entries: the entry's Polymer menu, then the entry whose label 
 
 `SEL.watch`, `SEL.sizeBtn`, `SEL.queueMenuBtn`, the Polymer menu entries in `SEL.menuItem` and `REMOVE_LABEL` were written without a live check. The label match is English only; an endpoint or icon match would be locale-independent.
 
-### [Task] Like and captions actions
+### [Task] Subtitles
+    done: true
 
-First users of `actions()`, once site actions render.
+`subs()` / `setSubs()`: the player's `.ytp-subtitles-button` (visible = available, `aria-pressed` = state). The controller shows its button below mute.
+
+### [Task] Verify the subtitles button's visibility on the live site
+
+`subs()` assumes the button is hidden with `display: none` for videos without captions.
+
+### [Task] Like action
+
+First user of `actions()`, once site actions render.

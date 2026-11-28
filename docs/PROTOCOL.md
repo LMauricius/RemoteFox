@@ -43,6 +43,7 @@ The `state` channel carries one object whenever something changes, at most ten t
 | `colors` | `{bg, fg, accent}` | CSS colours derived from the artwork. Text in `fg` on `bg` and `bg` on `accent` both meet WCAG AA contrast. |
 | `has` | `{next}` | Whether `next` can do anything: the video has chapters, or there is a next track (on YouTube, a recommendation counts). `prev` always works. |
 | `autoplay` | bool or null | The site's own autoplay setting; null when the site exposes none. |
+| `subs` | bool or null | The site's own subtitles are on; null when the media has none or the site exposes no switch. |
 | `rates` | number array or null | Playback rates the site's own speed menu offers; null when the controller should use its default list (0.5 to 2). |
 | `fs` | bool | Fullscreen is active for this tab. |
 | `wide` | bool | The wide player is active: the site's own theater mode, or the media element filling the tab. |
@@ -74,13 +75,14 @@ Every command is a JSON object with a `cmd` field. The host rejects unknown name
 | `mute` | none | Toggle mute. |
 | `rate` | `to` | Playback rate. |
 | `autoplay` | `on` (bool) | Set the site's autoplay. |
+| `subs` | `on` (bool) | Turn the site's subtitles on or off. |
 | `fs` | `on` (bool) | Fullscreen on or off. |
 | `wide` | `on` (bool) | Wide player on or off. Fullscreen and the generic wide player exclude each other. |
 | `action` | `id` | Run a site-specific action. Reserved for site adapters. |
 | `tab` | `id` | Control another tab and bring it to the front in Firefox. The next tab that starts playing takes over again. |
 | `item` | `feat`, `id`, `act` (optional) | Tap a feature entry, or one of its buttons when `act` is given. |
 
-When a site adapter can run a command with the site's own feature, that comes first. On YouTube, volume, mute, speed, fullscreen and the wide player (theater mode) use YouTube's player, so its controls and saved volume stay in sync. Otherwise, Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
+When a site adapter can run a command with the site's own feature, that comes first. On YouTube, volume, mute, speed, subtitles, fullscreen and the wide player (theater mode) use YouTube's player, so its controls and saved volume stay in sync. Otherwise, Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
 
 ## Fullscreen
 

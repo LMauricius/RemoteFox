@@ -93,8 +93,8 @@
      overflow clip hides the blur's soft edges (it extends 48px past the box).
      Container: --u's cqw resolves wherever var(--u) is used (both button lines), so the container
      must be their ancestor; the footer's content box is exactly the row width.
-     --u: main row is 7.125 buttons (play spanning both rows (2.125), prev/next column, autoplay column,
-     pill, mute/wide column, fs) + .75 gaps - .1 corner tuck (see #transport) + .25 slack = 8u.
+     --u: main row is 7.125 buttons (prev column, play spanning both rows (2.125), next/autoplay column,
+     mute/subs column, pill, fs/wide column) + .75 gaps - .2 corner tucks (see #transport) + .25 slack = 8u.
      A further column would overflow; shrink --u when a site needs one. */
   footer {
     --u: min(48px, 100cqw / 8);
@@ -132,26 +132,29 @@
   /* Button row: transport left, #side right. Every size derives from --u (see footer) so the row
      always fits. */
   #row { display: flex; align-items: center; gap: calc(var(--u) * .25); }
-  /* Transport: play spanning both rows, next over prev to its right. Fixed cells: prev keeps its
-     row when next is hidden.
+  /* Transport: prev at play's top left, next at its top right with autoplay below. Fixed cells, so
+     hiding one button never moves another.
      Corner tuck: the small circles sit off play's centre line, so they pull into its corners while
      keeping the .125u gap between edges. Centre distance R + r + gap = 1.0625u + .5u + .125u = 1.6875u
      at a vertical offset of 1.0625u - .5u = .5625u gives sqrt(1.6875² - .5625²) = 1.591u horizontally,
-     vs 1.6875u side by side: .097u less. The negative margin shrinks the auto column by the same. */
-  #transport { display: grid; gap: calc(var(--u) * .125); margin-right: auto; }
-  #play { grid-row: 1 / 3; }
-  #next { grid-area: 1 / 2; }
-  #prev { grid-area: 2 / 2; }
-  #next, #prev { margin-left: calc(var(--u) * -.097); }
-  /* Side cluster: fixed cells, so hiding one button never moves another. Buttons prefer the bottom
-     row (closer to the thumb), so lone autoplay sits there. Fs alone stays top. */
-  #side {
-    display: grid; grid-template: repeat(2, var(--u)) / repeat(4, var(--u)); gap: calc(var(--u) * .125);
-    grid-template-areas: ". vol mute fs" "autoplay vol wide .";
+     vs 1.6875u side by side: .097u less. The negative margins shrink the auto columns by the same. */
+  #transport {
+    display: grid; gap: calc(var(--u) * .125); margin-right: auto;
+    grid-template-areas: "prev play next" ". play autoplay";
   }
+  #play { grid-area: play; }
+  #prev { grid-area: prev; margin-right: calc(var(--u) * -.097); }
+  #next { grid-area: next; }
   #autoplay { grid-area: autoplay; }
-  #wide { grid-area: wide; }
+  #next, #autoplay { margin-left: calc(var(--u) * -.097); }
+  /* Side cluster: mute/subs | volume pill | fs/wide. Fixed cells, as in #transport. */
+  #side {
+    display: grid; grid-template: repeat(2, var(--u)) / repeat(3, var(--u)); gap: calc(var(--u) * .125);
+    grid-template-areas: "mute vol fs" "subs vol wide";
+  }
   #mute { grid-area: mute; }
+  #subs { grid-area: subs; }
+  #wide { grid-area: wide; }
   #fs { grid-area: fs; }
   #speed { font-size: calc(var(--u) * .3); font-weight: 600; }
   button {
@@ -211,6 +214,7 @@
   <symbol id="i-fsexit" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12 1 1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2z"/></symbol>
   <symbol id="i-wide" viewBox="0 0 24 24"><path d="M2 6h20v12H2zm2 2v8h16V8zm1 4 2.5-2v1.5h3v1h-3V14zm14 0-2.5 2v-1.5h-3v-1h3V10z"/></symbol>
+  <symbol id="i-subs" viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4zm10 6H4v-2h10zm6 0h-4v-2h4zm0-4H10v-2h10z"/></symbol>
   <symbol id="i-autoplay" viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></symbol>
   <!-- Item action icons: adapters name them without the "i-" prefix (registry.js). -->
   <symbol id="i-queue" viewBox="0 0 24 24"><path d="M14 10H3v2h11zm0-4H3v2h11zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v-2H3z"/></symbol>
@@ -240,16 +244,17 @@
     <div id="row">
       <div id="transport">
         <button class="ic" id="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
-        <button class="ic" id="next" aria-label="Next chapter or video (hold: Chapters/Queue tab)"><svg><use href="#i-next"/></svg></button>
         <button class="ic" id="prev" aria-label="Restart (tap again: previous chapter or video; hold: Chapters/Queue tab)"><svg><use href="#i-prev"/></svg></button>
+        <button class="ic" id="next" aria-label="Next chapter or video (hold: Chapters/Queue tab)"><svg><use href="#i-next"/></svg></button>
+        <button class="ic" id="autoplay" aria-label="Autoplay" aria-pressed="false"><svg><use href="#i-autoplay"/></svg></button>
       </div>
       <div id="side">
-        <button class="ic" id="autoplay" aria-label="Autoplay" aria-pressed="false"><svg><use href="#i-autoplay"/></svg></button>
+        <button class="ic" id="mute" aria-label="Mute" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
+        <button class="ic" id="subs" aria-label="Subtitles" aria-pressed="false"><svg><use href="#i-subs"/></svg></button>
         <div id="vol" role="group" aria-label="Volume">
           <button class="ic" id="volup" aria-label="Volume up"><svg><use href="#i-volup"/></svg></button>
           <button class="ic" id="voldown" aria-label="Volume down"><svg><use href="#i-voldown"/></svg></button>
         </div>
-        <button class="ic" id="mute" aria-label="Mute" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
         <button class="ic" id="wide" aria-label="Wide player" aria-pressed="false"><svg><use href="#i-wide"/></svg></button>
         <button class="ic" id="fs" aria-label="Fullscreen" aria-pressed="false"><svg><use href="#i-fs"/></svg></button>
       </div>
@@ -398,6 +403,8 @@ function apply(s) {
   for (const b of document.querySelectorAll("footer button")) b.disabled = !!s.idle;
   $("autoplay").classList.toggle("gone", s.autoplay == null);
   $("autoplay").setAttribute("aria-pressed", !!s.autoplay);
+  $("subs").classList.toggle("gone", s.subs == null);
+  $("subs").setAttribute("aria-pressed", !!s.subs);
   $("speed").textContent = `${+(s.rate || 1).toFixed(2)}×`;
   icon($("play"), s.playing ? "#i-pause" : "#i-play", s.playing ? "Pause" : "Play");
   $("play").classList.toggle("on", !!s.playing);
@@ -566,6 +573,7 @@ $("fwd").onclick = () => send({ cmd: "skip", by: SKIP });
 $("speed").onclick = () => menu($("speed"), (S?.rates ?? RATES).map((r) => ({ label: `${r}×`, value: r, on: r === S?.rate })),
   (to) => send({ cmd: "rate", to }));
 $("autoplay").onclick = () => send({ cmd: "autoplay", on: !S?.autoplay });
+$("subs").onclick = () => send({ cmd: "subs", on: !S?.subs });
 repeat($("volup"), () => send({ cmd: "vol", by: VOL }));
 repeat($("voldown"), () => send({ cmd: "vol", by: -VOL }));
 document.addEventListener("contextmenu", (e) => e.preventDefault()); // long-press = repeat, not menu

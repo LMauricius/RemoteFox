@@ -77,6 +77,7 @@ function snapshot(v) {
     // Previous always works (it restarts at least), so only next is reported.
     has: { next: canNext() || !!adapter?.chapters?.().length },
     autoplay: adapter?.autoplay?.() ?? null,
+    subs: adapter?.subs?.() ?? null,
     wide: adapter?.wide?.() ?? null, // null: background runs the generic wide pin
     rates: adapter?.rates?.() ?? null,
     actions: adapter?.actions?.() ?? [], // reserved: no adapter provides actions yet
@@ -109,7 +110,7 @@ let featsKey = "[]", extraKey = "";
  *  its adapter-derived fields differ; features check themselves. */
 function refresh() {
   if (!video) return;
-  const k = JSON.stringify([adapter.autoplay?.(), adapter.wide?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.canNext?.(), adapter.actions?.()]);
+  const k = JSON.stringify([adapter.autoplay?.(), adapter.subs?.(), adapter.wide?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.canNext?.(), adapter.actions?.()]);
   if (k !== extraKey) { extraKey = k; push(); }
   sendFeatures();
 }
@@ -287,6 +288,8 @@ function run(c) {
       return;
     case "autoplay":
       return adapter?.setAutoplay?.(!!on);
+    case "subs":
+      return adapter?.setSubs?.(!!on);
     case "wide": // sent here only when the adapter reports its own mode; else background pins
       return adapter?.setWide?.(!!on);
     case "item":

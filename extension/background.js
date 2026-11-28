@@ -288,6 +288,7 @@ function publish() {
       colors: images.art.data?.colors ?? DEFAULT_COLORS,
       has: s.has,
       autoplay: s.autoplay,
+      subs: s.subs,
       rates: s.rates,
       fs: pinned?.tabId === f.tabId && pinned.mode === "fs",
       wide: s.wide ?? (pinned?.tabId === f.tabId && pinned.mode === "wide"), // adapter's own mode first

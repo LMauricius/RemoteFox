@@ -27,6 +27,8 @@
 //                                           future Media Session chapterInfo source feeds both).
 //   autoplay() -> bool|null                 The site's own autoplay switch; null = not available.
 //   setAutoplay(on) -> void                 Flip it.
+//   subs() -> bool|null                     The site's own subtitles switch; null = no subtitles.
+//   setSubs(on) -> void                     Set it.
 //   wide() -> bool|null                     The site's own wide/theater mode; null = not available
 //                                           (the controller's wide button then pins the element in
 //                                           the tab, without window fullscreen).

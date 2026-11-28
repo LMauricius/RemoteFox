@@ -284,6 +284,7 @@ function publish() {
       colors: images.art.data?.colors ?? DEFAULT_COLORS,
       has: s.has,
       autoplay: s.autoplay,
+      rates: s.rates,
       fs: fs?.tabId === f.tabId,
       actions: s.actions, // reserved: no adapter provides actions yet
       tabs: tabsList(),
@@ -317,6 +318,8 @@ function onCmd(c) {
 let fs = null;
 
 async function setFullscreen(f, on) {
+  // Already on for this frame: exit + re-enter would flash the window and race the site's own exit.
+  if (on && fs?.tabId === f.tabId && fs.frameId === f.frameId) return schedule();
   if (fs) await unpin(true);
   if (on) await pin(f);
   schedule();

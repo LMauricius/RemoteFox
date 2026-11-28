@@ -43,6 +43,7 @@ The `state` channel carries one object whenever something changes, at most ten t
 | `colors` | `{bg, fg, accent}` | CSS colours derived from the artwork. Text in `fg` on `bg` and `bg` on `accent` both meet WCAG AA contrast. |
 | `has` | `{next, prev, chapters}` | Whether next and previous track, and chapter skipping, are available. |
 | `autoplay` | bool or null | The site's own autoplay setting; null when the site exposes none. |
+| `rates` | number array or null | Playback rates the site's own speed menu offers; null when the controller should use its default list (0.5 to 2). |
 | `fs` | bool | Fullscreen is active for this tab. |
 | `actions` | `[{id, label, icon, on}]` | Site-specific actions. Reserved for site adapters; currently always empty. |
 | `tabs` | `[{id, title, site, on}]` | Tabs with media; `on` marks the controlled one. |
@@ -78,11 +79,16 @@ Every command is a JSON object with a `cmd` field. The host rejects unknown name
 | `tab` | `id` | Control another tab and bring it to the front in Firefox. The next tab that starts playing takes over again. |
 | `item` | `feat`, `id`, `act` (optional) | Tap a feature entry, or one of its buttons when `act` is given. |
 
-Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
+When a site adapter can run a command with the site's own feature, that comes first. On YouTube, volume, mute, speed and fullscreen use YouTube's player, so its controls and saved volume stay in sync. Otherwise, Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
 
 ## Fullscreen
 
-Browsers only allow real element fullscreen in response to a user gesture, and a remote command is not one. RemoteFox therefore switches the browser window to fullscreen and pins the media element to the viewport with a user-origin stylesheet. For players embedded in iframes, every frame on the path to the player pins its iframe as well. Pressing Esc in the page, or the button on the controller, restores the window.
+Browsers only allow real element fullscreen in response to a user gesture, and a remote command is not one. RemoteFox therefore switches the browser window to fullscreen and fills it in one of two ways:
+
+- **Site fullscreen.** When a site adapter supports it (YouTube does), the site enters its own fullscreen view. RemoteFox answers the site's fullscreen request itself instead of passing it to the browser, so the site keeps its controls and subtitles. Leaving fullscreen with the site's own button or key also restores the window.
+- **Pinned element.** Everywhere else, the media element is pinned to the viewport with a user-origin stylesheet.
+
+For players embedded in iframes, every frame on the path to the player pins its iframe as well. Pressing Esc in the page, or the button on the controller, restores the window.
 
 ## Security
 

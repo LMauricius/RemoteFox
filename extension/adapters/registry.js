@@ -12,12 +12,22 @@
 //   actions() -> [{id, label, icon?, on?}]  Buttons for the controller's top area.
 //                                           `on` = toggle state; icon = single emoji/char.
 //   run(id) -> void                         Execute one of actions().
+//   command(c) -> bool                      Run a controller command with the site's own feature, so
+//                                           its UI and saved settings stay in sync; true = handled,
+//                                           false = content.js falls back to Media Session / element.
+//                                           c = {cmd, to?, by?, on?, ...}, arguments already validated.
+//                                           "fs" arrives only as on: true, with hook.js armed to fake
+//                                           the site's requestFullscreen(); return false when the site
+//                                           can't go fullscreen (the element gets pinned instead).
+//                                           Exit is generic (hook.js ends the fake).
 //   chapters() -> [{t, title, thumb?}]      Chapters, ascending by start time t (seconds); thumb as
 //                                           in Item. content.js builds the Chapters tab and the
 //                                           chapter button's next/previous from it (generic, so a
 //                                           future Media Session chapterInfo source feeds both).
 //   autoplay() -> bool|null                 The site's own autoplay switch; null = not available.
 //   setAutoplay(on) -> void                 Flip it.
+//   rates() -> number[]|null                Playback rates the site offers, ascending; the controller's
+//                                           speed picker lists them. null = its generic list.
 //   features() -> [Feature]                 Tabbed lists under the hero (see below). Order = tab order;
 //                                           content.js appends Chapters (feature id "chapters" is reserved).
 //   item(feat, id, act?) -> void            Tap on an item (act undefined) or on one of its buttons.

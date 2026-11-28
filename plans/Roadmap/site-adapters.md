@@ -6,7 +6,8 @@ Per-site modules that fill the controller's feature tabs and footer slots, and p
 - Adapters only expose data and accept commands. `content.js` owns all messaging.
 - `features()` returns tabbed lists (`[{id, label, kind?, empty?, items}]`). They travel on their own SSE channel, sent only on change, because they are large and snapshots are frequent. The controller picks a renderer by `kind` (only `list` exists), so new sites need no controller change.
 - Item thumbnails are absolute https URLs that the phone loads directly from the site.
-- `chapters()` (`[{t, title, thumb?}]`) feeds both the generic Chapters tab and the footer's chapter button; `autoplay()` / `setAutoplay()` drive the autoplay button. Both buttons stay disabled without an adapter. The speed picker is generic (`playbackRate`).
+- `chapters()` (`[{t, title, thumb?}]`) feeds both the generic Chapters tab and the footer's chapter button; `autoplay()` / `setAutoplay()` drive the autoplay button. Both buttons stay disabled without an adapter. The speed picker lists `rates()` when the adapter has it (YouTube: `getAvailablePlaybackRates()`), else a generic 0.5 to 2.
+- `command(c)` runs a controller command with the site's own feature before the generic path (Media Session, then the element). For `fs` it enters the site's fullscreen while `hook.js` fakes the request.
 - Selectors live in one const object at the top of each adapter.
 
 Useful:
@@ -33,17 +34,25 @@ Implement `renderActions(state.actions)` at the placeholder between the hero and
 
 ## [Feature] YouTube adapter
 
-`extension/adapters/youtube.js`: Recommended and Playlist tabs, chapters, autoplay. Everything goes through YouTube's own UI.
+`extension/adapters/youtube.js`: Recommended and Playlist tabs, chapters, autoplay, and the player's volume, mute, speed and fullscreen. Everything goes through YouTube's own UI or player API.
 
 ### [Task] Verify YouTube selectors on the live site
     done: true
 
 Checked in headless Firefox over WebDriver BiDi, with the adapter running in an Xray sandbox: recommendations (`yt-lockup-view-model`, camelCase classes), "Add to queue" (menu entries matched by icon, clicked on their inner `menuitem`), the queue panel (playing entry has no href; IDs from Polymer data), queue navigation, chapters from the engagement panel, and the autoplay switch.
 
+### [Task] Site-native player commands
+    done: true
+
+`command()`: volume (0-100 scale), mute and speed through the `movie_player` API; fullscreen through the player's button on the watch page (its fullscreen layout follows only that path) and `toggleFullscreen()` in embeds (no button before playback starts), with the state read from `isFullscreen()`. Verified on the live site with the spoof as a preload script: YouTube requests fullscreen on `<html>` (watch page) or `#movie_player` (embed) and uses no `:fullscreen` CSS.
+
+Useful:
+- [Note] Site fullscreen is faked, not requested
+
 ### [Task] Remove from queue
 
 Item act on Playlist entries: menu, then "Remove from queue". Placeholder in `queue()`.
 
-### [Task] Like, captions and speed actions
+### [Task] Like and captions actions
 
 First users of `actions()`, once site actions render.

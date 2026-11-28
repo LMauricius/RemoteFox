@@ -1,5 +1,6 @@
-// YouTube adapter: recommendations, the native queue/playlist panel, chapters, autoplay.
-// Everything goes through YouTube's own UI (clicks), so the site's state stays authoritative.
+// YouTube adapter: recommendations, the native queue/playlist panel, chapters, autoplay, and the
+// player's own volume, mute, speed and fullscreen. Everything goes through YouTube's own UI (clicks)
+// or its player API, so the site's state stays authoritative.
 // API: see registry.js.
 "use strict";
 
@@ -26,6 +27,8 @@
     chapterTitle: "h3",
     chapterTime: "#time",
     autonav: ".ytp-autonav-toggle-button",
+    player: "movie_player",                // element id; watch page and embeds
+    fsBtn: ".ytp-fullscreen-button",       // embeds render it only once playback starts
   };
   // "Add to queue" menu entry: matched by its icon (labels are localised, and the view-model
   // entries carry no command data); the English label is the fallback for an icon redesign.
@@ -80,6 +83,10 @@
     }
     btn.click();
   }
+
+  /** The player element's page-side API (setVolume, mute, setPlaybackRate...); wrappedJSObject
+   *  waives Xray so its methods are callable. Primitives only cross, which is all it takes. */
+  const player = () => document.getElementById(SEL.player)?.wrappedJSObject;
 
   const isQueueEntry = (x) =>
     x.querySelector("svg path")?.getAttribute("d")?.startsWith(QUEUE_ICON) || QUEUE_LABEL.test(x.textContent);
@@ -173,6 +180,47 @@
     setAutoplay(on) {
       const b = document.querySelector(SEL.autonav);
       if (b && (b.getAttribute("aria-checked") === "true") !== on) b.click();
+    },
+
+    /** The speeds YouTube's own menu offers. The page array is copied into plain numbers. */
+    rates() {
+      try {
+        const r = Array.from(player()?.getAvailablePlaybackRates() ?? [], Number).filter((x) => x > 0 && x < 100);
+        return r.length ? r.slice(0, 16) : null;
+      } catch {
+        return null;
+      }
+    },
+
+    /** Volume, mute and speed through the player API (keeps YouTube's controls and saved volume in
+     *  sync; its volume scale is 0-100, before loudness normalisation). Fullscreen: the button where
+     *  it exists, because the watch page lays out its fullscreen view only on that path; the API in
+     *  embeds. hook.js fakes the request either one makes. Throws (API not ready) = not handled. */
+    command({ cmd, by, to }) {
+      const p = player();
+      if (!p) return false;
+      try {
+        switch (cmd) {
+          case "vol":
+            p.setVolume(Math.min(100, Math.max(0, p.getVolume() + by * 100)));
+            if (by > 0) p.unMute();
+            return true;
+          case "mute":
+            p.isMuted() ? p.unMute() : p.mute();
+            return true;
+          case "rate":
+            p.setPlaybackRate(to);
+            return true;
+          case "fs": {
+            if (!document.fullscreenEnabled) return false; // iframe without allowfullscreen: YouTube won't request
+            if (p.isFullscreen()) return true;
+            const b = document.querySelector(SEL.fsBtn);
+            b ? b.click() : p.toggleFullscreen();
+            return true;
+          }
+        }
+      } catch {}
+      return false;
     },
 
     /** The watched containers are created lazily by YouTube's SPA, so observe the whole document;

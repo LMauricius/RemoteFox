@@ -1,6 +1,10 @@
-# [Note] Media Session first, element API second
+# [Note] Site feature first, Media Session second, element API last
 
-Play, pause, seeking and track changes call the page's own Media Session handlers when it registered them (captured by `extension/hook.js`). This is the path the OS media keys use, so the site's app state stays consistent. The media element API is only the fallback.
+A command goes to the adapter's `command()` first; YouTube runs volume, mute, speed and fullscreen through its player, so its controls and saved settings stay in sync. Otherwise play, pause, seeking and track changes call the page's own Media Session handlers when it registered them (captured by `extension/hook.js`). This is the path the OS media keys use, so the site's app state stays consistent. The media element API is only the fallback. Arguments are validated in `content.js` before any of the three sees them.
+
+# [Note] Site fullscreen is faked, not requested
+
+`requestFullscreen()` needs a user gesture, and a remote command is not one; content scripts get no exemption either. `content.js` arms `extension/hook.js`, the adapter triggers the site's own fullscreen, and the hook answers the site's request itself (fake `fullscreenElement`, `fullscreenchange`). Window fullscreen comes from background as before. Exit is generic: the hook ends the fake and fires `fullscreenchange`, and the site reacts as it does to Esc. Unarmed requests (the user's own clicks) reach the browser unchanged.
 
 # [Note] Strings only across the Xray boundary
 

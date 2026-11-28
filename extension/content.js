@@ -80,6 +80,7 @@ function snapshot(v) {
       chapters: !!adapter?.chapters?.().length,
     },
     autoplay: adapter?.autoplay?.() ?? null,
+    rates: adapter?.rates?.() ?? null,
     actions: adapter?.actions?.() ?? [], // reserved: no adapter provides actions yet
     played,
   };
@@ -108,7 +109,7 @@ let featsKey = "[]", extraKey = "";
  *  its adapter-derived fields differ; features check themselves. */
 function refresh() {
   if (!video) return;
-  const k = JSON.stringify([adapter.autoplay?.(), adapter.chapters?.().length, adapter.actions?.()]);
+  const k = JSON.stringify([adapter.autoplay?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.actions?.()]);
   if (k !== extraKey) { extraKey = k; push(); }
   sendFeatures();
 }
@@ -141,7 +142,7 @@ adapter?.observe?.(refresh);
 // Coalesced per microtask: one media action fires several events (seeked + play + ...).
 
 let video = null, listeners = null, tick = 0;
-let pinned = null, armed = 0; // pseudo-fullscreen state; declared here because scan() runs at load
+let pinned = null, siteFs = false, armed = 0; // fullscreen state; declared here because scan() runs at load
 let queued = false, reported = false, played = false;
 
 function push() {
@@ -211,14 +212,21 @@ new MutationObserver(() => {
 scan();
 
 // ========== Commands ==========
-// Media Session handlers first (same path as OS media keys, keeps site app state consistent),
-// element API as fallback.
+// The adapter's command() first (the site's own feature), then Media Session handlers (same path as
+// OS media keys, keeps site app state consistent), element API as fallback.
+
+/** Argument check per command, done once before any handler (adapter included) sees it. The host
+ *  already guarantees types; this rejects missing or out-of-range values. */
+const VALID = {
+  seek: (c) => num(c.to), skip: (c) => num(c.by), vol: (c) => num(c.by), chapter: (c) => num(c.by),
+  rate: (c) => num(c.to) && c.to > 0,
+};
 
 /** Seek to the next (by > 0) or previous chapter. Previous restarts the current chapter when more
  *  than 3 s into it (like previous track), so a second press walks further back. */
 function chapter(by) {
   const c = (adapter?.chapters?.() ?? []).map((x) => x.t), t = video.currentTime;
-  if (!c.length || !num(by)) return;
+  if (!c.length) return;
   let to;
   if (by > 0) to = c.find((s) => s > t + 0.5); // 0.5 s: a seek lands slightly before its target
   else {
@@ -228,8 +236,11 @@ function chapter(by) {
   if (to != null) run({ cmd: "seek", to });
 }
 
-function run({ cmd, to, by, id, on, feat, act }) {
-  const v = video;
+function run(c) {
+  const { cmd, to, by, id, on, feat, act } = c, v = video;
+  if (VALID[cmd] && !VALID[cmd](c)) return;
+  if (cmd === "fs") return fullscreen(on);
+  if (adapter?.command?.(c)) return;
   const end = num(v.duration) ? v.duration : Infinity;
   switch (cmd) {
     case "toggle":
@@ -238,12 +249,11 @@ function run({ cmd, to, by, id, on, feat, act }) {
       return has("play") ? call("play") : void v.play().catch(() => {});
     case "pause":
       return has("pause") ? call("pause") : v.pause();
-    case "seek":
-      if (!num(to)) return;
-      to = clamp(to, 0, end);
-      return has("seekto") ? call("seekto", { seekTime: to }) : void (v.currentTime = to);
+    case "seek": {
+      const t = clamp(to, 0, end);
+      return has("seekto") ? call("seekto", { seekTime: t }) : void (v.currentTime = t);
+    }
     case "skip": {
-      if (!num(by)) return;
       const a = by > 0 ? "seekforward" : "seekbackward";
       return has(a) ? call(a, { seekOffset: Math.abs(by) }) : void (v.currentTime = clamp(v.currentTime + by, 0, end));
     }
@@ -253,7 +263,6 @@ function run({ cmd, to, by, id, on, feat, act }) {
       return has(a) ? call(a) : void adapter?.[cmd]?.();
     }
     case "vol":
-      if (!num(by)) return;
       v.volume = clamp(v.volume + by, 0, 1);
       if (by > 0) v.muted = false;
       return;
@@ -261,12 +270,10 @@ function run({ cmd, to, by, id, on, feat, act }) {
       v.muted = !v.muted;
       return;
     case "rate":
-      if (num(to) && to > 0) v.playbackRate = clamp(to, 0.0625, 16); // engine-supported range
+      v.playbackRate = clamp(to, 0.0625, 16); // engine-supported range
       return;
     case "chapter":
       return chapter(by);
-    case "fs":
-      return on ? pin() : unpin();
     case "autoplay":
       return adapter?.setAutoplay?.(!!on);
     case "item":
@@ -285,11 +292,39 @@ browser.runtime.onMessage.addListener((m) => {
   }
 });
 
-// ========== Pseudo-fullscreen ==========
-// Real requestFullscreen() needs a user gesture we don't have. We only toggle a marker attribute;
-// background injects the CSS as a user-origin sheet (beats site !important + inline styles,
-// immune to page CSP) and puts the window in fullscreen. Embedded players: each ancestor frame
-// pins the <iframe> on the path to the target frame ("pinframe").
+// ========== Fullscreen ==========
+// Real requestFullscreen() needs a user gesture we don't have; background puts the window in
+// fullscreen instead, and this frame fills it one of two ways:
+//   - site fullscreen: the adapter enters the site's own fullscreen, and hook.js fakes the request
+//     it makes. Exit ends the fake; the site reacts to fullscreenchange as it does to Esc.
+//   - pinned element: we only toggle a marker attribute; background injects the CSS as a
+//     user-origin sheet (beats site !important + inline styles, immune to page CSP).
+// Embedded players: each ancestor frame pins the <iframe> on the path to the target frame
+// ("pinframe"), whichever way the target frame fills it.
+
+/** Arm hook.js (it fakes the site's next fullscreen request) or disarm it and end the fake. */
+const fake = (on) => dispatchEvent(new CustomEvent("rf:fs", { detail: on }));
+
+/** The fs command: site fullscreen when the adapter can enter it, else the pinned element.
+ *  Repeated "on" is ignored in site mode: exiting and re-entering would race the site's own exit. */
+function fullscreen(on) {
+  if (on && siteFs) return;
+  if (siteFs) { siteFs = false; fake(false); arm(-1); }
+  unpin();
+  if (!on || !video) return;
+  fake(true);
+  if (adapter?.command?.({ cmd: "fs", on: true })) { siteFs = true; arm(1); }
+  else { fake(false); pin(); }
+}
+
+// The site left its fake fullscreen by itself (its own button or key on the PC): restore the
+// window. After our own exit siteFs is already false, so the echo is ignored.
+addEventListener("rf:fsexit", () => {
+  if (!siteFs) return;
+  siteFs = false;
+  arm(-1);
+  browser.runtime.sendMessage({ type: "fsexit" }).catch(() => {});
+});
 
 function pin() {
   if (!video) return;
@@ -314,7 +349,7 @@ function pinFrame(child, on) {
   }
 }
 
-/** Esc exits while anything in this frame is pinned (window fullscreen has no Esc exit of its own). */
+/** Esc exits while this frame is pinned or in site fullscreen (window fullscreen has no Esc exit of its own). */
 function arm(d) {
   const was = armed;
   armed = Math.max(0, armed + d);

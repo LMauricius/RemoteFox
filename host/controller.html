@@ -519,7 +519,7 @@ $("fs").onclick = () => send({ cmd: "fs", on: !S?.fs });
 $("back").onclick = () => send({ cmd: "skip", by: -SKIP });
 $("fwd").onclick = () => send({ cmd: "skip", by: SKIP });
 press($("chapter"), () => send({ cmd: "chapter", by: 1 }), () => send({ cmd: "chapter", by: -1 }));
-$("speed").onclick = () => menu($("speed"), RATES.map((r) => ({ label: `${r}×`, value: r, on: r === S?.rate })),
+$("speed").onclick = () => menu($("speed"), (S?.rates ?? RATES).map((r) => ({ label: `${r}×`, value: r, on: r === S?.rate })),
   (to) => send({ cmd: "rate", to }));
 $("autoplay").onclick = () => send({ cmd: "autoplay", on: !S?.autoplay });
 repeat($("volup"), () => send({ cmd: "vol", by: VOL }));

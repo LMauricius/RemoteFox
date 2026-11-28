@@ -40,7 +40,7 @@ Set the `REMOTEFOX_PORT` environment variable before starting Firefox to use ano
 
 When several tabs have media, the tab that most recently started playing is controlled. A tab picker appears at the top of the controller.
 
-Below the progress bar you can change the playback speed and, on supported sites, skip chapters (tap for the next one, hold for the previous one) and toggle the site's autoplay. On YouTube, tabs below the artwork list recommended videos and the current playlist. Tap an entry to play it, or add a recommendation to YouTube's queue.
+Below the progress bar you can seek and, on supported sites, skip chapters (tap for the next one, hold for the previous one). Fullscreen sits on the far right. The speed button and site-specific buttons (such as YouTube's autoplay toggle) appear left of the volume buttons. On YouTube, tabs below the artwork list recommended videos and the current playlist. Tap an entry to play it, or add a recommendation to YouTube's queue.
 
 ## How it works
 

@@ -48,7 +48,7 @@ The `state` channel carries one object whenever something changes, at most ten t
 | `fs` | bool | Fullscreen is active for this tab. |
 | `wide` | bool | The wide player is active: the site's own theater mode, or the media element filling the tab. |
 | `actions` | `[{id, label, icon, on}]` | Site-specific actions. Reserved for site adapters; currently always empty. |
-| `tabs` | `[{id, title, site, on}]` | Tabs with media; `on` marks the controlled one. |
+| `tabs` | `[{id, title, site, thumb, on}]` | Tabs with media; `on` marks the controlled one. `thumb` is the tab's first https artwork URL or null; the controller loads it directly from the site. |
 
 ## Features
 

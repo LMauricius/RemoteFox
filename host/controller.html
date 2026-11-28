@@ -38,9 +38,16 @@
     container-type: inline-size; flex: none; display: flex; gap: 8px; overflow-x: auto;
     padding: 12px 16px 0; scrollbar-width: none;
   }
+  /* isolation + z-index -1: the blurred thumb paints over the button background, under the title.
+     inset -12px pushes the blur's faded edges outside the clipped pill; brightness keeps --fg readable. */
   #tabs button {
+    position: relative; isolation: isolate;
     flex: none; max-width: calc((100cqw - 16px) / 2.3); padding: 8px 12px; border-radius: 999px; font-size: 13px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #tabs img {
+    position: absolute; inset: -12px; z-index: -1; width: calc(100% + 24px); height: calc(100% + 24px);
+    object-fit: cover; filter: blur(6px) brightness(.55);
   }
   /* Hero: art spans all three rows; site info (top) and title (bottom) overlay it. Rows, not one
      stacked cell, so without art the two blocks sit apart instead of overlapping. */
@@ -93,7 +100,7 @@
      overflow clip hides the blur's soft edges (it extends 48px past the box).
      Container: --u's cqw resolves wherever var(--u) is used (both button lines), so the container
      must be their ancestor; the footer's content box is exactly the row width.
-     --u: main row is 7.125 buttons (prev column, play spanning both rows (2.125), next/autoplay column,
+     --u: main row is 7.125 buttons (prev column, play spanning both rows (2.125), autoplay/next column,
      mute/subs column, pill, fs/wide column) + .75 gaps - .2 corner tucks (see #transport) + .25 slack = 8u.
      A further column would overflow; shrink --u when a site needs one. */
   footer {
@@ -132,15 +139,15 @@
   /* Button row: transport left, #side right. Every size derives from --u (see footer) so the row
      always fits. */
   #row { display: flex; align-items: center; gap: calc(var(--u) * .25); }
-  /* Transport: prev at play's top left, next at its top right with autoplay below. Fixed cells, so
-     hiding one button never moves another.
+  /* Transport: prev at play's bottom left, next at its bottom right with autoplay above (bottom row
+     is nearer the thumb). Fixed cells, so hiding one button never moves another.
      Corner tuck: the small circles sit off play's centre line, so they pull into its corners while
      keeping the .125u gap between edges. Centre distance R + r + gap = 1.0625u + .5u + .125u = 1.6875u
      at a vertical offset of 1.0625u - .5u = .5625u gives sqrt(1.6875² - .5625²) = 1.591u horizontally,
      vs 1.6875u side by side: .097u less. The negative margins shrink the auto columns by the same. */
   #transport {
     display: grid; gap: calc(var(--u) * .125); margin-right: auto;
-    grid-template-areas: "prev play next" ". play autoplay";
+    grid-template-areas: ". play autoplay" "prev play next";
   }
   #play { grid-area: play; }
   #prev { grid-area: prev; margin-right: calc(var(--u) * -.097); }
@@ -431,9 +438,15 @@ function renderTabs(tabs) {
   const nav = $("tabs"), others = tabs.filter((t) => !t.on); // controlled tab is already the hero
   nav.hidden = !others.length;
   nav.replaceChildren(...others.map((t) => {
-    const b = document.createElement("button");
-    b.textContent = t.title || t.site;
+    const b = el("button", "", t.title || t.site);
     b.title = t.site;
+    if (/^https:\/\//.test(t.thumb)) { // CSP allows https images only, as in feature thumbs
+      const img = el("img");
+      img.alt = "";
+      img.onerror = () => img.remove(); // a broken-image icon would show through the blur
+      img.src = t.thumb;
+      b.prepend(img);
+    }
     b.onclick = () => send({ cmd: "tab", id: t.id });
     return b;
   }));

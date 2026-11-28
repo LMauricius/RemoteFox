@@ -255,10 +255,14 @@ function schedule() {
     Math.max(0, lastPub + 100 - Date.now()));
 }
 
+/** thumb: the tab's first https artwork URL (any frame); the phone loads it straight from the site,
+ *  like feature thumbnails, so no per-tab image passes through the host. */
 function tabsList() {
   const seen = new Map(), cur = frames.get(target)?.tabId;
   for (const f of frames.values()) {
-    if (!seen.has(f.tabId)) seen.set(f.tabId, { id: f.tabId, title: f.tab.title || "", site: hostName(f.tab.url), on: f.tabId === cur });
+    let t = seen.get(f.tabId);
+    if (!t) seen.set(f.tabId, t = { id: f.tabId, title: f.tab.title || "", site: hostName(f.tab.url), thumb: null, on: f.tabId === cur });
+    t.thumb ??= f.snap?.art?.find((u) => u.startsWith("https://")) ?? null;
   }
   return [...seen.values()];
 }

@@ -30,3 +30,9 @@ After `step()` changes the track, the walk stands at the new track's first chapt
     File: extension/adapters/youtube.js
 
 `subs()` treats a hidden `.ytp-subtitles-button` as "no captions". That YouTube hides the button with `display: none` for videos without captions is unverified on the live site. Its visibility changes through `style`, which the observer does not watch, so the controller learns of it with the next snapshot (within five seconds while playing, or on the next media event while paused).
+
+# [Bug] YouTube queue in fullscreen relies on unverified markup
+    Severity: latent
+    File: extension/adapters/youtube.js
+
+YouTube's fullscreen view hides the queue panel, so `queue()` skips its visibility check while `ytd-watch-flexy` has the `[fullscreen]` attribute and trusts the panel's `[hidden]` attribute instead. Neither attribute is verified on the live site. If YouTube leaves a stale panel unhidden after the queue ends, the controller keeps showing the old queue until fullscreen ends. "Remove from queue" in fullscreen opens the menu of a hidden entry; whether YouTube still shows that popup is also unverified.

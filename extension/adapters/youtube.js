@@ -17,7 +17,7 @@
     badge: ".ytBadgeShapeText, ytd-thumbnail-overlay-time-status-renderer #text",
     menuBtn: ".ytLockupMetadataViewModelMenuButton button",
     menuItem: "yt-list-item-view-model, ytd-menu-service-item-renderer", // role=presentation hosts...
-    menuClick: '[role="menuitem"]',        // ...the clickable element is inside (tp-yt-paper-item in Polymer)
+    menuClick: '[role="menuitem"], tp-yt-paper-item', // ...the clickable element is inside (Polymer's paper item is role=option)
     queue: "ytd-playlist-panel-renderer#playlist",
     queueItem: "ytd-playlist-panel-video-renderer",
     queueLink: "#wc-endpoint",             // no href on the playing entry, but still clickable
@@ -132,7 +132,9 @@
    *  entry is the page's own video (YouTube's [selected] attribute doesn't track it). */
   function queue() {
     const panel = document.querySelector(SEL.queue);
-    if (!panel?.checkVisibility()) return null;
+    // Visibility tells a live panel from a leftover one, but YouTube's fullscreen view hides the
+    // columns, so there only the panel's own [hidden] counts.
+    if (!panel || panel.hidden || (!panel.checkVisibility() && !watchPage()?.hasAttribute("fullscreen"))) return null;
     const cur = new URLSearchParams(location.search).get("v");
     return [...panel.querySelectorAll(SEL.queueItem)].slice(0, MAX_ITEMS).map((el, i) => {
       const v = videoId(el);

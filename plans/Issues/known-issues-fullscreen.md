@@ -2,7 +2,7 @@
     Severity: compat
     File: extension/background.js
 
-Applies to sites without adapter fullscreen (YouTube uses its own fullscreen view). Only the media element (or its iframe) is pinned, so subtitles and controls drawn outside the element disappear while fullscreen is active. Pinning the player container instead would keep them, but needs a reliable generic way to find it (or a site adapter `video()` / container hook).
+Applies to sites without adapter fullscreen (YouTube uses its own fullscreen view), and equally to the generic wide player. Only the media element (or its iframe) is pinned, so subtitles and controls drawn outside the element disappear while fullscreen or the wide player is active. Pinning the player container instead would keep them, but needs a reliable generic way to find it (or a site adapter `video()` / container hook).
 
 Useful:
 - [Note] Pin CSS must be a user-origin sheet

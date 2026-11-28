@@ -36,7 +36,7 @@ MAX_CLIENTS = 8
 MAX_CMD = 1024
 KEEPALIVE = 15
 CMDS = {"toggle", "play", "pause", "seek", "skip", "next", "prev", "vol", "mute", "fs", "action", "tab",
-        "item", "chapter", "rate", "autoplay"}
+        "item", "chapter", "rate", "autoplay", "wide"}
 CHANNELS = {"state", "features"}  # extension message type == SSE event name == payload key
 BLOB_KINDS = {"art", "icon"}
 BLOB_MIMES = {"image/jpeg", "image/png"}  # never serve page-chosen types (e.g. text/html) from our origin

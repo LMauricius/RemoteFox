@@ -80,6 +80,7 @@ function snapshot(v) {
       chapters: !!adapter?.chapters?.().length,
     },
     autoplay: adapter?.autoplay?.() ?? null,
+    wide: adapter?.wide?.() ?? null, // null: background runs the generic wide pin
     rates: adapter?.rates?.() ?? null,
     actions: adapter?.actions?.() ?? [], // reserved: no adapter provides actions yet
     played,
@@ -109,7 +110,7 @@ let featsKey = "[]", extraKey = "";
  *  its adapter-derived fields differ; features check themselves. */
 function refresh() {
   if (!video) return;
-  const k = JSON.stringify([adapter.autoplay?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.actions?.()]);
+  const k = JSON.stringify([adapter.autoplay?.(), adapter.wide?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.actions?.()]);
   if (k !== extraKey) { extraKey = k; push(); }
   sendFeatures();
 }
@@ -276,6 +277,8 @@ function run(c) {
       return chapter(by);
     case "autoplay":
       return adapter?.setAutoplay?.(!!on);
+    case "wide": // sent here only when the adapter reports its own mode; else background pins
+      return adapter?.setWide?.(!!on);
     case "item":
       if (feat === "chapters") return void run({ cmd: "seek", to: adapter?.chapters?.()[+id]?.t });
       return adapter?.item?.(feat, id, act);
@@ -288,13 +291,15 @@ browser.runtime.onMessage.addListener((m) => {
   switch (m.type) {
     case "report": featsKey = ""; return video ? push() : scan(); // background (re)started and lost its state
     case "pinframe": return pinFrame(m.child, m.on);
+    case "pin": return m.on ? pin() : unpin(); // generic wide player
     case "cmd": return video ? run(m) : undefined;
   }
 });
 
 // ========== Fullscreen ==========
 // Real requestFullscreen() needs a user gesture we don't have; background puts the window in
-// fullscreen instead, and this frame fills it one of two ways:
+// fullscreen instead, and this frame fills it one of two ways (the generic wide player is the
+// pinned element alone, without window fullscreen):
 //   - site fullscreen: the adapter enters the site's own fullscreen, and hook.js fakes the request
 //     it makes. Exit ends the fake; the site reacts to fullscreenchange as it does to Esc.
 //   - pinned element: we only toggle a marker attribute; background injects the CSS as a
@@ -349,7 +354,8 @@ function pinFrame(child, on) {
   }
 }
 
-/** Esc exits while this frame is pinned or in site fullscreen (window fullscreen has no Esc exit of its own). */
+/** Esc exits while this frame is pinned or in site fullscreen (window fullscreen and the wide pin
+ *  have no Esc exit of their own). */
 function arm(d) {
   const was = armed;
   armed = Math.max(0, armed + d);

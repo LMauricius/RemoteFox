@@ -50,8 +50,18 @@ Useful:
 - [Note] Site fullscreen is faked, not requested
 
 ### [Task] Remove from queue
+    done: true
 
-Item act on Playlist entries: menu, then "Remove from queue". Placeholder in `queue()`.
+Item act on Queue entries: the entry's Polymer menu, then the entry whose label matches "remove". Add-to-queue buttons of recommendations already in the queue show as pressed; tapping them adds a duplicate, and the controller says so.
+
+### [Task] Theater mode
+    done: true
+
+`wide()` / `setWide()`: `ytd-watch-flexy[theater]` and the player's size button. Null in embeds, where the generic wide pin applies.
+
+### [Task] Verify theater and queue menu selectors on the live site
+
+`SEL.watch`, `SEL.sizeBtn`, `SEL.queueMenuBtn`, the Polymer menu entries in `SEL.menuItem` and `REMOVE_LABEL` were written without a live check. The label match is English only; an endpoint or icon match would be locale-independent.
 
 ### [Task] Like and captions actions
 

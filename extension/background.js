@@ -231,12 +231,16 @@ function dropFrames(pred) {
 
 browser.tabs.onActivated.addListener(({ tabId }) => selectTab(tabId));
 browser.tabs.onRemoved.addListener((tabId) => {
-  if (fs?.tabId === tabId) unpin(false);
+  if (pinned?.tabId === tabId) unpin(false);
   dropFrames((f) => f.tabId === tabId);
 });
 // A navigated frame lost its content script; top-level navigation takes all subframes with it.
-browser.webNavigation.onCommitted.addListener(({ tabId, frameId }) =>
-  dropFrames((f) => f.tabId === tabId && (frameId === 0 || f.frameId === frameId)));
+// A pin on a lost frame is over too (its media and the injected CSS are gone).
+browser.webNavigation.onCommitted.addListener(({ tabId, frameId }) => {
+  const lost = (f) => f.tabId === tabId && (frameId === 0 || f.frameId === frameId);
+  if (pinned && lost(pinned)) unpin(true);
+  dropFrames(lost);
+});
 
 // ========== State assembly ==========
 // Throttled to <= 10/s. Position is extrapolated here, on the clock that produced `at`;
@@ -285,7 +289,8 @@ function publish() {
       has: s.has,
       autoplay: s.autoplay,
       rates: s.rates,
-      fs: fs?.tabId === f.tabId,
+      fs: pinned?.tabId === f.tabId && pinned.mode === "fs",
+      wide: s.wide ?? (pinned?.tabId === f.tabId && pinned.mode === "wide"), // adapter's own mode first
       actions: s.actions, // reserved: no adapter provides actions yet
       tabs: tabsList(),
     };
@@ -307,25 +312,34 @@ function onCmd(c) {
   }
   const f = frames.get(target);
   if (!f) return;
-  if (c.cmd === "fs") return setFullscreen(f, c.on ?? !fs).catch(console.error);
+  if (c.cmd === "fs") return setPin(f, "fs", c.on ?? pinned?.mode !== "fs").catch(console.error);
+  // Wide: the site's own mode when the adapter reports one (content.js runs it), else the pin.
+  if (c.cmd === "wide" && f.snap.wide == null) return setPin(f, "wide", !!c.on).catch(console.error);
   browser.tabs.sendMessage(f.tabId, c, { frameId: f.frameId }).catch(() => {}); // host whitelisted its shape
 }
 
-// ========== Fullscreen ==========
-// Window fullscreen + pinned element (see PIN_CSS). fs = {tabId, frameId, chain, windowId, prev}
-// where chain = [{frameId, child}] from the target's parent up to the top frame.
+// ========== Fullscreen and wide ==========
+// Pinned element (see PIN_CSS) in one of two modes: "fs" also puts the window in fullscreen (and lets
+// the frame use site fullscreen instead of the pin), "wide" only fills the tab.
+// pinned = {mode, tabId, frameId, chain, windowId, prev} where chain = [{frameId, child}] from the
+// target's parent up to the top frame. One pin at a time: entering a mode replaces the other.
 
-let fs = null;
+let pinned = null;
 
-async function setFullscreen(f, on) {
+/** Enter or leave `mode` for frame f. Leaving a mode that isn't active is a no-op. */
+async function setPin(f, mode, on) {
+  const same = pinned?.mode === mode;
   // Already on for this frame: exit + re-enter would flash the window and race the site's own exit.
-  if (on && fs?.tabId === f.tabId && fs.frameId === f.frameId) return schedule();
-  if (fs) await unpin(true);
-  if (on) await pin(f);
+  if (on && same && pinned.tabId === f.tabId && pinned.frameId === f.frameId) return schedule();
+  if (!on && !same) return;
+  if (pinned) await unpin(true);
+  if (on) await pin(f, mode);
   schedule();
 }
 
-async function pin({ tabId, frameId }) {
+/** The target frame fills the window: "fs" through the fs command (site fullscreen or pin), "wide"
+ *  through a plain pin. */
+async function pin({ tabId, frameId }, mode) {
   const all = await browser.webNavigation.getAllFrames({ tabId });
   const parent = new Map(all.map((x) => [x.frameId, x.parentFrameId]));
   const chain = [];
@@ -334,25 +348,30 @@ async function pin({ tabId, frameId }) {
   await browser.scripting.insertCSS({ target: { tabId, allFrames: true }, css: PIN_CSS, origin: "USER" }).catch(console.error);
   const send = (fid, m) => browser.tabs.sendMessage(tabId, m, { frameId: fid }).catch(() => {});
   for (const x of chain) send(x.frameId, { type: "pinframe", child: x.child, on: true });
+  if (mode === "wide") {
+    send(frameId, { type: "pin", on: true });
+    pinned = { mode, tabId, frameId, chain };
+    return;
+  }
   send(frameId, { type: "cmd", cmd: "fs", on: true });
   const tab = await browser.tabs.get(tabId), win = await browser.windows.get(tab.windowId);
-  fs = { tabId, frameId, chain, windowId: win.id, prev: win.state };
+  pinned = { mode, tabId, frameId, chain, windowId: win.id, prev: win.state };
   await browser.tabs.update(tabId, { active: true });
   if (win.state !== "fullscreen") await browser.windows.update(win.id, { state: "fullscreen" });
 }
 
 /** `alive` = tab still exists (skip page cleanup after tab close). */
 async function unpin(alive) {
-  const x = fs;
-  fs = null;
+  const x = pinned;
+  pinned = null;
   if (!x) return;
   if (alive) {
     const send = (fid, m) => browser.tabs.sendMessage(x.tabId, m, { frameId: fid }).catch(() => {});
-    send(x.frameId, { type: "cmd", cmd: "fs", on: false });
+    send(x.frameId, x.mode === "wide" ? { type: "pin", on: false } : { type: "cmd", cmd: "fs", on: false });
     for (const c of x.chain) send(c.frameId, { type: "pinframe", child: c.child, on: false });
     await browser.scripting.removeCSS({ target: { tabId: x.tabId, allFrames: true }, css: PIN_CSS, origin: "USER" }).catch(() => {});
   }
-  if (x.prev !== "fullscreen") {
+  if (x.mode === "fs" && x.prev !== "fullscreen") {
     await browser.windows.update(x.windowId, { state: x.prev === "minimized" ? "normal" : x.prev }).catch(() => {});
   }
 }
@@ -363,7 +382,7 @@ browser.runtime.onMessage.addListener((m, sender) => {
   switch (m.type) {
     case "state": if (sender.tab) onSnapshot(m.snap, sender); return;
     case "features": if (sender.tab) onFeatures(m.feats, sender); return;
-    case "fsexit": if (fs) unpin(true).then(schedule); return;
+    case "fsexit": if (pinned) unpin(true).then(schedule); return; // Esc or the site's exit; either mode
     case "popup": return Promise.resolve(statusObj());
   }
 });

@@ -1,5 +1,5 @@
-// YouTube adapter: recommendations, the native queue/playlist panel, chapters, autoplay, and the
-// player's own volume, mute, speed and fullscreen. Everything goes through YouTube's own UI (clicks)
+// YouTube adapter: recommendations, the native queue/playlist panel, chapters, autoplay, theater
+// mode, and the player's own volume, mute, speed and fullscreen. Everything goes through YouTube's own UI (clicks)
 // or its player API, so the site's state stays authoritative.
 // API: see registry.js.
 "use strict";
@@ -16,25 +16,33 @@
     channel: ".ytContentMetadataViewModelMetadataText",
     badge: ".ytBadgeShapeText, ytd-thumbnail-overlay-time-status-renderer #text",
     menuBtn: ".ytLockupMetadataViewModelMenuButton button",
-    menuItem: "yt-list-item-view-model",   // role=presentation host...
-    menuClick: '[role="menuitem"]',        // ...the clickable element is inside it
+    menuItem: "yt-list-item-view-model, ytd-menu-service-item-renderer", // role=presentation hosts...
+    menuClick: '[role="menuitem"]',        // ...the clickable element is inside (tp-yt-paper-item in Polymer)
     queue: "ytd-playlist-panel-renderer#playlist",
     queueItem: "ytd-playlist-panel-video-renderer",
     queueLink: "#wc-endpoint",             // no href on the playing entry, but still clickable
     queueTitle: "#video-title",
     queueSub: "#byline",
+    queueMenuBtn: "ytd-menu-renderer button", // Polymer ⋮; its popup entries are ytd-menu-service-item-renderer
     chapter: 'ytd-engagement-panel-section-list-renderer[target-id^="engagement-panel-macro-markers"] ytd-macro-markers-list-item-renderer',
     chapterTitle: "h3",
     chapterTime: "#time",
     autonav: ".ytp-autonav-toggle-button",
+    watch: "ytd-watch-flexy",              // watch page; [theater] = theater mode, [hidden] off the watch page
+    sizeBtn: ".ytp-size-button",           // theater toggle
     player: "movie_player",                // element id; watch page and embeds
     fsBtn: ".ytp-fullscreen-button",       // embeds render it only once playback starts
   };
   // "Add to queue" menu entry: matched by its icon (labels are localised, and the view-model
   // entries carry no command data); the English label is the fallback for an icon redesign.
   const QUEUE_ICON = "M2 2.864v6.277", QUEUE_LABEL = /queue/i;
+  // "Remove from queue/playlist": matched by label only (unverified on the live site; English only).
+  const REMOVE_LABEL = /remove/i;
   const MAX_ITEMS = 50; // per feature; keeps the features frame bounded
   const QUEUE_ACT = { id: "queue", icon: "queue", label: "Add to queue" };
+  // Already in the queue panel; tapping adds a duplicate.
+  const QUEUED_ACT = { ...QUEUE_ACT, on: true, note: "Added to queue again, remove from the Queue tab" };
+  const REMOVE_ACT = { id: "remove", icon: "remove", label: "Remove from queue" };
 
   // ========== Utilities ==========
 
@@ -68,11 +76,11 @@
   /** "1:02:03" -> 3723; chapter times exist only as text. NaN for anything else. */
   const parseTime = (s) => (/^\d+(:\d\d){0,2}$/.test(s) ? s.split(":").reduce((a, x) => a * 60 + +x, 0) : NaN);
 
-  /** Open an element's ⋮ menu and click the entry that `match` accepts. The popup is created
-   *  lazily and reused, so poll for a visible match (up to 1 s), then close the menu if nothing
-   *  matched (second click on the same button). */
-  async function menuCommand(el, match) {
-    const btn = el.querySelector(SEL.menuBtn);
+  /** Open an element's ⋮ menu (button `btnSel`) and click the entry that `match` accepts. The
+   *  popup is created lazily and reused, so poll for a visible match (up to 1 s), then close the
+   *  menu if nothing matched (second click on the same button). */
+  async function menuCommand(el, btnSel, match) {
+    const btn = el.querySelector(btnSel);
     if (!btn) return;
     btn.click();
     for (let i = 0; i < 20; i++) {
@@ -90,12 +98,20 @@
 
   const isQueueEntry = (x) =>
     x.querySelector("svg path")?.getAttribute("d")?.startsWith(QUEUE_ICON) || QUEUE_LABEL.test(x.textContent);
+  const isRemoveEntry = (x) => REMOVE_LABEL.test(x.textContent);
+
+  /** The watch page while shown; null in embeds and on other pages (the element outlives SPA navigation). */
+  const watchPage = () => {
+    const w = document.querySelector(SEL.watch);
+    return w && !w.hidden ? w : null;
+  };
 
   // ========== Features ==========
 
   /** Recommendations with a watch link (skips ads, shelves and mixes without v=); null without the
-   *  recommendations column (embedded players match this adapter too). */
-  function related() {
+   *  recommendations column (embedded players match this adapter too). `queued`: video IDs in the
+   *  queue panel, whose add buttons show as pressed. */
+  function related(queued) {
     const box = document.querySelector(SEL.related);
     if (!box) return null;
     const items = [], seen = new Set();
@@ -104,7 +120,7 @@
       if (!v || seen.has(v)) continue; // ids must be unique for item()
       seen.add(v);
       items.push({ id: v, title: text(el, SEL.title), sub: text(el, SEL.channel), thumb: thumb(v),
-        badge: text(el, SEL.badge), acts: [QUEUE_ACT] });
+        badge: text(el, SEL.badge), acts: [queued.has(v) ? QUEUED_ACT : QUEUE_ACT] });
       if (items.length >= MAX_ITEMS) break;
     }
     return items;
@@ -112,8 +128,7 @@
 
   /** Queue or playlist panel entries; null while YouTube shows no panel. Item id is
    *  `${index}:${videoId}` so duplicates stay distinct and a stale tap can be detected. The playing
-   *  entry is the page's own video (YouTube's [selected] attribute doesn't track it).
-   *  Placeholder: a "remove" act (menu -> remove from queue). */
+   *  entry is the page's own video (YouTube's [selected] attribute doesn't track it). */
   function queue() {
     const panel = document.querySelector(SEL.queue);
     if (!panel?.checkVisibility()) return null;
@@ -121,7 +136,7 @@
     return [...panel.querySelectorAll(SEL.queueItem)].slice(0, MAX_ITEMS).map((el, i) => {
       const v = videoId(el);
       return { id: `${i}:${v}`, title: text(el, SEL.queueTitle), sub: text(el, SEL.queueSub),
-        thumb: v && thumb(v), badge: text(el, SEL.badge), on: !!v && v === cur };
+        thumb: v && thumb(v), badge: text(el, SEL.badge), on: !!v && v === cur, acts: [REMOVE_ACT] };
     });
   }
 
@@ -143,11 +158,11 @@
   RF_ADAPTERS.push({
     match: (loc) => loc.hostname === "www.youtube.com" || loc.hostname === "m.youtube.com",
 
-    /** Each tab only while YouTube renders its source (Playlist: a queue/playlist panel). */
+    /** Each tab only while YouTube renders its source (Queue: a queue/playlist panel). */
     features() {
-      const r = related(), q = queue(), feats = [];
+      const q = queue(), r = related(new Set(q?.map((it) => it.id.split(":")[1]))), feats = [];
       if (r) feats.push({ id: "related", label: "Recommended", empty: "No recommendations", items: r });
-      if (q) feats.push({ id: "queue", label: "Playlist", empty: "Playlist is empty", items: q });
+      if (q) feats.push({ id: "queue", label: "Queue", empty: "Queue is empty", items: q });
       return feats;
     },
 
@@ -155,7 +170,8 @@
     item(feat, id, act) {
       const el = find(feat, id);
       if (!el) return;
-      if (act === "queue") return void menuCommand(el, isQueueEntry);
+      if (act === "queue") return void menuCommand(el, SEL.menuBtn, isQueueEntry);
+      if (act === "remove") return void menuCommand(el, SEL.queueMenuBtn, isRemoveEntry);
       el.querySelector(feat === "queue" ? SEL.queueLink : SEL.link)?.click();
     },
 
@@ -180,6 +196,16 @@
     setAutoplay(on) {
       const b = document.querySelector(SEL.autonav);
       if (b && (b.getAttribute("aria-checked") === "true") !== on) b.click();
+    },
+
+    /** Theater mode; null in embeds, so the generic wide pin takes over there. */
+    wide() {
+      const w = watchPage();
+      return w ? w.hasAttribute("theater") : null;
+    },
+    setWide(on) {
+      const w = watchPage();
+      if (w && w.hasAttribute("theater") !== on) document.querySelector(SEL.sizeBtn)?.click();
     },
 
     /** The speeds YouTube's own menu offers. The page array is copied into plain numbers. */
@@ -224,13 +250,13 @@
     },
 
     /** The watched containers are created lazily by YouTube's SPA, so observe the whole document;
-     *  attributes only where state lives (autoplay switch). content.js dedupes, so the 500 ms
-     *  throttle bounds the cost of DOM churn. */
+     *  attributes only where state lives (autoplay switch, theater mode); page changes arrive with
+     *  yt-navigate-finish. content.js dedupes, so the 500 ms throttle bounds the cost of DOM churn. */
     observe(notify) {
       let t = 0;
       const kick = () => { if (!t) t = setTimeout(() => { t = 0; notify(); }, 500); };
       new MutationObserver(kick).observe(document, {
-        subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked"],
+        subtree: true, childList: true, attributes: true, attributeFilter: ["aria-checked", "theater"],
       });
       addEventListener("yt-navigate-finish", kick);
     },

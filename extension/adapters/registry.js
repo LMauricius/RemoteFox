@@ -26,6 +26,10 @@
 //                                           future Media Session chapterInfo source feeds both).
 //   autoplay() -> bool|null                 The site's own autoplay switch; null = not available.
 //   setAutoplay(on) -> void                 Flip it.
+//   wide() -> bool|null                     The site's own wide/theater mode; null = not available
+//                                           (the controller's wide button then pins the element in
+//                                           the tab, without window fullscreen).
+//   setWide(on) -> void                     Set it.
 //   rates() -> number[]|null                Playback rates the site offers, ascending; the controller's
 //                                           speed picker lists them. null = its generic list.
 //   features() -> [Feature]                 Tabbed lists under the hero (see below). Order = tab order;
@@ -37,12 +41,14 @@
 //   {id, label, kind?, empty?, items: [Item]}
 //     kind   renderer name on the controller; default and only one so far: "list".
 //     empty  text shown when items is empty.
-//   Item: {id, title, sub?, thumb?, badge?, on?, acts?: [{id, icon, label}]}
+//   Item: {id, title, sub?, thumb?, badge?, on?, acts?: [{id, icon, label, on?, note?}]}
 //     id     stable within its feature, <= 64 chars; item() receives it back.
 //     thumb  absolute http(s) image URL; background downloads and re-encodes it.
 //     badge  short overlay text on the thumbnail (duration, "LIVE").
 //     on     the currently playing item.
-//     icon   name of a controller icon symbol ("add", "remove"...); unknown names render nothing.
+//     icon   name of a controller icon symbol ("queue", "remove"...); unknown names render nothing.
+//     act on already done (e.g. queued): shown pressed; a tap still runs it.
+//     note   text the controller shows briefly when a pressed act is tapped.
 //
 // Design notes:
 //   - Adapters are data-out / command-in only; they never talk to background directly.

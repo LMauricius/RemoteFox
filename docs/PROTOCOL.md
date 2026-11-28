@@ -45,6 +45,7 @@ The `state` channel carries one object whenever something changes, at most ten t
 | `autoplay` | bool or null | The site's own autoplay setting; null when the site exposes none. |
 | `rates` | number array or null | Playback rates the site's own speed menu offers; null when the controller should use its default list (0.5 to 2). |
 | `fs` | bool | Fullscreen is active for this tab. |
+| `wide` | bool | The wide player is active: the site's own theater mode, or the media element filling the tab. |
 | `actions` | `[{id, label, icon, on}]` | Site-specific actions. Reserved for site adapters; currently always empty. |
 | `tabs` | `[{id, title, site, on}]` | Tabs with media; `on` marks the controlled one. |
 
@@ -57,7 +58,7 @@ The `features` channel carries the controlled frame's feature lists, which the c
 | `id`, `label` | string | Feature identifier and tab label. |
 | `kind` | string | Renderer on the controller. Only `list` exists, and it is the default. |
 | `empty` | string | Text shown when the list has no items. |
-| `items` | `[{id, title, sub, thumb, badge, on, acts}]` | List entries. `thumb` is an https image URL that the phone loads directly; `badge` overlays it (for example, a duration). `on` marks the playing entry. `acts` are buttons `{id, icon, label}` beside the entry. |
+| `items` | `[{id, title, sub, thumb, badge, on, acts}]` | List entries. `thumb` is an https image URL that the phone loads directly; `badge` overlays it (for example, a duration). `on` marks the playing entry. `acts` are buttons `{id, icon, label, on, note}` beside the entry; `on` marks an action already done (for example, a video already in the queue), which can still be repeated, and `note` is shown briefly when that happens. |
 
 ## Commands
 
@@ -75,11 +76,12 @@ Every command is a JSON object with a `cmd` field. The host rejects unknown name
 | `chapter` | `by` (signed) | Next chapter when positive. When negative, restart the current chapter, or go to the previous one if less than three seconds have played. |
 | `autoplay` | `on` (bool) | Set the site's autoplay. |
 | `fs` | `on` (bool) | Fullscreen on or off. |
+| `wide` | `on` (bool) | Wide player on or off. Fullscreen and the generic wide player exclude each other. |
 | `action` | `id` | Run a site-specific action. Reserved for site adapters. |
 | `tab` | `id` | Control another tab and bring it to the front in Firefox. The next tab that starts playing takes over again. |
 | `item` | `feat`, `id`, `act` (optional) | Tap a feature entry, or one of its buttons when `act` is given. |
 
-When a site adapter can run a command with the site's own feature, that comes first. On YouTube, volume, mute, speed and fullscreen use YouTube's player, so its controls and saved volume stay in sync. Otherwise, Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
+When a site adapter can run a command with the site's own feature, that comes first. On YouTube, volume, mute, speed, fullscreen and the wide player (theater mode) use YouTube's player, so its controls and saved volume stay in sync. Otherwise, Media Session handlers registered by the page take priority for play, pause, seeking and track changes. This is the same path the operating system's media keys use, so the site's own state stays consistent. The media element API is the fallback.
 
 ## Fullscreen
 
@@ -89,6 +91,8 @@ Browsers only allow real element fullscreen in response to a user gesture, and a
 - **Pinned element.** Everywhere else, the media element is pinned to the viewport with a user-origin stylesheet.
 
 For players embedded in iframes, every frame on the path to the player pins its iframe as well. Pressing Esc in the page, or the button on the controller, restores the window.
+
+The wide player works the same way without window fullscreen: on sites without their own theater mode, the media element (or its iframe) is pinned to fill the tab. Esc ends it too.
 
 ## Security
 

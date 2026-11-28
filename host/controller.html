@@ -93,10 +93,11 @@
      overflow clip hides the blur's soft edges (it extends 48px past the box).
      Container: --u's cqw resolves wherever var(--u) is used (both button lines), so the container
      must be their ancestor; the footer's content box is exactly the row width.
-     --u: main row is 6.25 buttons (play spanning both rows (2.125), prev/next column, one optional
-     column, pill, fs) + .5 gaps - .1 corner tuck (see #transport) + .25 slack = 6.9u. A second optional column would overflow; shrink --u when a site needs one. */
+     --u: main row is 7.125 buttons (play spanning both rows (2.125), prev/next column, speed column,
+     pill, wide/mute column, fs) + .75 gaps - .1 corner tuck (see #transport) + .25 slack = 8u.
+     A further column would overflow; shrink --u when a site needs one. */
   footer {
-    --u: min(48px, 100cqw / 6.9);
+    --u: min(48px, 100cqw / 8);
     position: relative; isolation: isolate; overflow: clip; container-type: inline-size;
     margin-top: calc(-1 * var(--fade)); padding: var(--fade) 16px calc(16px + env(safe-area-inset-bottom));
     background: linear-gradient(transparent, var(--scrim) var(--fade));
@@ -113,7 +114,7 @@
 
   /* Bar spans the full width; the line below it holds elapsed | back, chapter, fwd | remaining.
      Equal 1fr side columns keep the buttons centred on the screen whatever the times' widths; the
-     times sit at the top of the line. Each side has (6.9u - 3.5u) / 2 = 1.7u (>= 70px at 320px),
+     times sit at the top of the line. Each side has (8u - 3.5u) / 2 = 2.25u (>= 81px at 320px),
      enough for -h:mm:ss. No gap above the line: the bar's 32px touch target already pads the 4px track. */
   #progress { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #line { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; }
@@ -142,14 +143,18 @@
   #next { grid-area: 1 / 2; }
   #prev { grid-area: 2 / 2; }
   #next, #prev { margin-left: calc(var(--u) * -.097); }
-  /* Side cluster: two rows filled column by column, top first (speed, site buttons, then the pill
-     spanning both rows, then fs alone). Speed leads so hiding a site button never moves it. Sparse
-     auto-flow never backfills: an odd count leaves the bottom slot empty instead of pulling the pill
-     left of an optional button. */
+  /* Side cluster: fixed cells, so hiding one button never moves another. Buttons prefer the bottom
+     row (closer to the thumb): the always-present one of each column sits there, the optional one
+     above it. Fs alone stays top. */
   #side {
-    display: grid; grid-template-rows: repeat(2, var(--u)); grid-auto-flow: column;
-    grid-auto-columns: var(--u); gap: calc(var(--u) * .125);
+    display: grid; grid-template: repeat(2, var(--u)) / repeat(4, var(--u)); gap: calc(var(--u) * .125);
+    grid-template-areas: "autoplay vol wide fs" "speed vol mute .";
   }
+  #autoplay { grid-area: autoplay; }
+  #speed { grid-area: speed; }
+  #wide { grid-area: wide; }
+  #mute { grid-area: mute; }
+  #fs { grid-area: fs; }
   #speed { font-size: calc(var(--u) * .3); font-weight: 600; }
   button {
     border: 0; padding: 0; font: inherit; color: var(--fg); background: rgb(255 255 255 / .12);
@@ -166,7 +171,7 @@
      (scaling would break the pill outline). */
   /* Explicit sizes (2u + gap, halved): stretch can't collapse a half. */
   #vol {
-    grid-row: span 2; display: flex; flex-direction: column; height: calc(var(--u) * 2.125);
+    grid-area: vol; display: flex; flex-direction: column; height: calc(var(--u) * 2.125);
     border-radius: 999px; overflow: hidden; background: rgb(255 255 255 / .12);
   }
   #vol button { height: calc(var(--u) * 1.0625); border-radius: 0; background: none; }
@@ -174,11 +179,13 @@
   #voldown { box-shadow: inset 0 1px rgb(255 255 255 / .2); }
   button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
   button:disabled { opacity: .35; pointer-events: none; }
-  .gone { display: none; } /* collapse: the pill moves left without autoplay */
+  .gone { display: none; }
 
+  /* max-content: left 50% caps shrink-to-fit at half the screen, so notes would wrap early. */
   #status {
     position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); transform: translateX(-50%);
-    padding: 6px 12px; border-radius: 999px; background: rgb(0 0 0 / .75); font-size: 13px; white-space: nowrap;
+    width: max-content; max-width: calc(100vw - 32px); padding: 6px 12px; border-radius: 16px;
+    background: rgb(0 0 0 / .75); font-size: 13px; text-align: center;
   }
   #status:empty { display: none; }
 
@@ -205,9 +212,12 @@
   <symbol id="i-fs" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></symbol>
   <symbol id="i-fsexit" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></symbol>
   <symbol id="i-chapter" viewBox="0 0 24 24"><path d="M1.5 12a2 2 0 0 1 2-2h7.2l-2 4H3.5a2 2 0 0 1-2-2zm11.3 2 2-4h5.7a2 2 0 0 1 0 4zm-.2-9.5h2.2l-3.4 15H9.2z"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12 1 1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2z"/></symbol>
+  <symbol id="i-wide" viewBox="0 0 24 24"><path d="M2 6h20v12H2zm2 2v8h16V8zm1 4 2.5-2v1.5h3v1h-3V14zm14 0-2.5 2v-1.5h-3v-1h3V10z"/></symbol>
   <symbol id="i-autoplay" viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></symbol>
   <!-- Item action icons: adapters name them without the "i-" prefix (registry.js). -->
   <symbol id="i-queue" viewBox="0 0 24 24"><path d="M14 10H3v2h11zm0-4H3v2h11zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2zM3 16h7v-2H3z"/></symbol>
+  <symbol id="i-remove" viewBox="0 0 24 24"><path d="M14 10H3v2h11zm0-4H3v2h11zM3 16h7v-2H3zm11-2v2h8v-2z"/></symbol>
 </defs></svg>
 
 <div id="app">
@@ -243,7 +253,9 @@
           <button class="ic" id="volup" aria-label="Volume up"><svg><use href="#i-volup"/></svg></button>
           <button class="ic" id="voldown" aria-label="Volume down"><svg><use href="#i-voldown"/></svg></button>
         </div>
-        <button class="ic" id="fs" aria-label="Fullscreen"><svg><use href="#i-fs"/></svg></button>
+        <button class="ic" id="wide" aria-label="Wide player" aria-pressed="false"><svg><use href="#i-wide"/></svg></button>
+        <button class="ic" id="mute" aria-label="Mute" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
+        <button class="ic" id="fs" aria-label="Fullscreen" aria-pressed="false"><svg><use href="#i-fs"/></svg></button>
       </div>
     </div>
     <div id="progress">
@@ -395,6 +407,9 @@ function apply(s) {
   icon($("play"), s.playing ? "#i-pause" : "#i-play", s.playing ? "Pause" : "Play");
   $("play").classList.toggle("on", !!s.playing);
   icon($("fs"), s.fs ? "#i-fsexit" : "#i-fs", s.fs ? "Exit fullscreen" : "Fullscreen");
+  $("fs").setAttribute("aria-pressed", !!s.fs);
+  $("wide").setAttribute("aria-pressed", !!s.wide);
+  $("mute").setAttribute("aria-pressed", !!s.muted);
   $("prev").classList.toggle("gone", !s.has?.prev);
   $("next").classList.toggle("gone", !s.has?.next);
   bar.disabled = !!s.idle || !s.dur;
@@ -456,7 +471,8 @@ function selectFeature(id) {
   if (sc.scrollTop > top) sc.scrollTop = top;
 }
 
-/** Rows: [thumb + badge | title, sub] taps {cmd:"item"}; each act adds a button with {act}. */
+/** Rows: [thumb + badge | title, sub] taps {cmd:"item"}; each act adds a button with {act}.
+ *  A pressed act (on: already done, e.g. queued) still runs again, showing its note if any. */
 function renderList(f) {
   if (!f.items?.length) return [el("p", "empty", f.empty || "Nothing here")];
   return f.items.map((it) => {
@@ -480,8 +496,9 @@ function renderList(f) {
     for (const a of it.acts ?? []) {
       const b = el("button", "ic act");
       b.setAttribute("aria-label", a.label);
+      b.setAttribute("aria-pressed", !!a.on);
       b.append(svgIcon(a.icon));
-      b.onclick = () => send({ cmd: "item", feat: f.id, id: it.id, act: a.id });
+      b.onclick = () => { if (a.on && a.note) note(a.note); send({ cmd: "item", feat: f.id, id: it.id, act: a.id }); };
       row.append(b);
     }
     return row;
@@ -541,6 +558,8 @@ $("play").onclick = () => send({ cmd: "toggle" });
 $("prev").onclick = () => send({ cmd: "prev" });
 $("next").onclick = () => send({ cmd: "next" });
 $("fs").onclick = () => send({ cmd: "fs", on: !S?.fs });
+$("wide").onclick = () => send({ cmd: "wide", on: !S?.wide });
+$("mute").onclick = () => send({ cmd: "mute" });
 // Seek fires on release (click); holding does nothing for now.
 $("back").onclick = () => send({ cmd: "skip", by: -SKIP });
 $("fwd").onclick = () => send({ cmd: "skip", by: SKIP });
@@ -557,8 +576,18 @@ document.addEventListener("contextmenu", (e) => e.preventDefault()); // long-pre
 // session token, so this URL is dead.
 
 function status(msg) {
+  clearTimeout(noteT);
   $("status").textContent = msg;
   document.body.classList.toggle("offline", !!msg);
+}
+
+/** Transient hint in the status pill (3 s); never replaces a connection message. */
+let noteT = 0;
+function note(msg) {
+  if (document.body.classList.contains("offline")) return;
+  clearTimeout(noteT);
+  $("status").textContent = msg;
+  noteT = setTimeout(() => { $("status").textContent = ""; }, 3000);
 }
 const es = new EventSource("events");
 es.addEventListener("state", (e) => { try { apply(JSON.parse(e.data)); } catch {} });

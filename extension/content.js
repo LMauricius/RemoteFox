@@ -74,11 +74,8 @@ function snapshot(v) {
     artist: ms.meta?.artist || "",
     art: artwork(v),
     site: siteName(),
-    has: {
-      next: ms.actions.includes("nexttrack") || !!adapter?.next,
-      prev: ms.actions.includes("previoustrack") || !!adapter?.prev,
-      chapters: !!adapter?.chapters?.().length,
-    },
+    // Previous always works (it restarts at least), so only next is reported.
+    has: { next: canNext() || !!adapter?.chapters?.().length },
     autoplay: adapter?.autoplay?.() ?? null,
     wide: adapter?.wide?.() ?? null, // null: background runs the generic wide pin
     rates: adapter?.rates?.() ?? null,
@@ -97,6 +94,8 @@ addEventListener("rf:ms", (e) => {
 const call = (action, args) =>
   dispatchEvent(new CustomEvent("rf:call", { detail: JSON.stringify({ action, ...args }) }));
 const has = (action) => ms.actions.includes(action);
+/** A next track exists: the site's handler, or the adapter's fallback when it has something to play. */
+const canNext = () => has("nexttrack") || (!!adapter?.next && (adapter.canNext?.() ?? true));
 dispatchEvent(new CustomEvent("rf:ask")); // hook may have emitted before we listened
 
 // ========== Site adapter ==========
@@ -110,7 +109,7 @@ let featsKey = "[]", extraKey = "";
  *  its adapter-derived fields differ; features check themselves. */
 function refresh() {
   if (!video) return;
-  const k = JSON.stringify([adapter.autoplay?.(), adapter.wide?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.actions?.()]);
+  const k = JSON.stringify([adapter.autoplay?.(), adapter.wide?.(), adapter.rates?.(), adapter.chapters?.().length, adapter.canNext?.(), adapter.actions?.()]);
   if (k !== extraKey) { extraKey = k; push(); }
   sendFeatures();
 }
@@ -219,22 +218,37 @@ scan();
 /** Argument check per command, done once before any handler (adapter included) sees it. The host
  *  already guarantees types; this rejects missing or out-of-range values. */
 const VALID = {
-  seek: (c) => num(c.to), skip: (c) => num(c.by), vol: (c) => num(c.by), chapter: (c) => num(c.by),
+  seek: (c) => num(c.to), skip: (c) => num(c.by), vol: (c) => num(c.by),
   rate: (c) => num(c.to) && c.to > 0,
 };
 
-/** Seek to the next (by > 0) or previous chapter. Previous restarts the current chapter when more
- *  than 3 s into it (like previous track), so a second press walks further back. */
-function chapter(by) {
-  const c = (adapter?.chapters?.() ?? []).map((x) => x.t), t = video.currentTime;
-  if (!c.length) return;
-  let to;
-  if (by > 0) to = c.find((s) => s > t + 0.5); // 0.5 s: a seek lands slightly before its target
-  else {
-    const i = c.findLastIndex((s) => s <= t);
-    to = i < 0 ? 0 : t - c[i] > 3 ? c[i] : c[Math.max(0, i - 1)];
+/** Walk state of next/previous: the chapter index last jumped to, valid until `until` (ms).
+ *  Chained taps step from this target, not from currentTime: a quick second tap arrives before
+ *  the first seek has landed. */
+let walk = null;
+const WALK_MS = 1000;
+
+/** Next (dir 1) or previous (dir -1) chapter; a video without chapters is one chapter starting
+ *  at 0. A fresh previous restarts the current chapter, each chained one goes one further back.
+ *  Stepping past either end changes the track; the walk then stands at the new track's start
+ *  (index 0), so a chained previous goes another track back and a chained next to its second
+ *  chapter. Without a track there, next does nothing and previous restarts the first chapter. */
+function step(dir) {
+  const c = adapter?.chapters?.().map((x) => x.t) ?? [], s = c.length ? c : [0], now = Date.now();
+  const cur = Math.max(0, s.findLastIndex((t) => t <= video.currentTime + 0.5)); // 0.5 s: seeks land slightly early
+  let i = walk && now < walk.until ? walk.i + dir : dir > 0 ? cur + 1 : cur;
+  if (i < 0 || i >= s.length) {
+    const cmd = dir > 0 ? "next" : "prev", a = dir > 0 ? "nexttrack" : "previoustrack";
+    if (dir > 0 ? canNext() : has(a) || adapter?.prev) {
+      has(a) ? call(a) : adapter[cmd]();
+      walk = { i: 0, until: now + WALK_MS };
+      return;
+    }
+    if (dir > 0) return;
+    i = 0;
   }
-  if (to != null) run({ cmd: "seek", to });
+  walk = { i, until: now + WALK_MS };
+  run({ cmd: "seek", to: s[i] });
 }
 
 function run(c) {
@@ -259,10 +273,8 @@ function run(c) {
       return has(a) ? call(a, { seekOffset: Math.abs(by) }) : void (v.currentTime = clamp(v.currentTime + by, 0, end));
     }
     case "next":
-    case "prev": {
-      const a = cmd === "next" ? "nexttrack" : "previoustrack";
-      return has(a) ? call(a) : void adapter?.[cmd]?.();
-    }
+    case "prev":
+      return step(cmd === "next" ? 1 : -1);
     case "vol":
       v.volume = clamp(v.volume + by, 0, 1);
       if (by > 0) v.muted = false;
@@ -273,8 +285,6 @@ function run(c) {
     case "rate":
       v.playbackRate = clamp(to, 0.0625, 16); // engine-supported range
       return;
-    case "chapter":
-      return chapter(by);
     case "autoplay":
       return adapter?.setAutoplay?.(!!on);
     case "wide": // sent here only when the adapter reports its own mode; else background pins

@@ -18,3 +18,9 @@ Queueing opens the item's menu in the page and clicks the entry, so the menu app
     File: host/controller.html
 
 `renderFeatures()` replaces the whole page when the shown feature changes (for example, the playing queue item moves). Fine at 50 rows; long lists or rows with state (expanded items) would need keyed updates.
+
+# [Bug] Chained next/previous right after a track change
+    Severity: runtime
+    File: extension/content.js
+
+After `step()` changes the track, the walk stands at the new track's first chapter. A chained next within a second reads `chapters()` while the page may still show the old video's list, so it can seek to an old chapter time. A chained previous calls `previoustrack` possibly before the restart seek has landed; a site whose handler restarts tracks past a few seconds then restarts instead of going back. Both need taps faster than the site navigates or seeks.

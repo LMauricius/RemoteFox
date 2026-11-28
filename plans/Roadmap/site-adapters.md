@@ -21,7 +21,7 @@ Host channels (`state`, `features`) with a per-channel client mailbox; backgroun
 ## [Task] Footer slot buttons
     done: true
 
-Chapter (tap next, hold previous; content.js does the math from `chapters()`), speed picker (Popover API, 0.5 to 2), site autoplay toggle.
+Speed picker (Popover API, 0.5 to 2) between the seek buttons, site autoplay toggle. Chapter skipping lives in the next/previous buttons (`step()` in content.js, from `chapters()`); holding either switches the Chapters/Queue tabs. YouTube's `next()` plays the first recommendation when no next track exists.
 
 ## [Task] Chapters tab
     done: true

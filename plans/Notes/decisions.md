@@ -33,3 +33,7 @@ Feature list thumbnails are fetched by the phone from the site's image host (CSP
 # [Note] Testing adapters against the live site
 
 Headless Firefox exposes WebDriver BiDi (`--remote-debugging-port`); a small Python client (`websockets`) can navigate to a page, pass the EU consent wall, and evaluate the adapter source in a sandbox realm (`script.callFunction` with `target.sandbox`). Sandboxes are Xray-wrapped like content scripts, so `wrappedJSObject` reads behave as in the extension. Probing this way found YouTube's camelCase class names and the menu click target. A preload script (`script.addPreloadScript`) stands in for `hook.js`; it verified the spoofed fullscreen on the watch page and in embeds.
+
+# [Note] Next and previous walk from their last target
+
+Next/previous step through chapters (a video without chapters is one chapter) and change the track past either end. A single previous restarts; repeated taps go further back. Taps are resolved in `content.js`, not counted on the phone: each tap acts at once, and one within a second of the last steps from that one's target (`walk`), because a quick second tap arrives before the first seek has landed. Phone-side counting was rejected; it would delay every single tap.

@@ -8,7 +8,8 @@
 //   match(location) -> bool                 Does this adapter own the page?
 //   video() -> HTMLMediaElement|null        Override generic media picking.
 //   site() -> string                        Override site name shown top-right.
-//   next() / prev() -> void                 Fallback when Media Session has no handler.
+//   next() / prev() -> void                 Track change; fallback when Media Session has no handler.
+//   canNext() -> bool                       Whether next() has something to play; absent = always.
 //   actions() -> [{id, label, icon?, on?}]  Buttons for the controller's top area.
 //                                           `on` = toggle state; icon = single emoji/char.
 //   run(id) -> void                         Execute one of actions().
@@ -22,7 +23,7 @@
 //                                           Exit is generic (hook.js ends the fake).
 //   chapters() -> [{t, title, thumb?}]      Chapters, ascending by start time t (seconds); thumb as
 //                                           in Item. content.js builds the Chapters tab and the
-//                                           chapter button's next/previous from it (generic, so a
+//                                           next/previous buttons' chapter steps from it (generic, so a
 //                                           future Media Session chapterInfo source feeds both).
 //   autoplay() -> bool|null                 The site's own autoplay switch; null = not available.
 //   setAutoplay(on) -> void                 Flip it.
@@ -34,6 +35,8 @@
 //                                           speed picker lists them. null = its generic list.
 //   features() -> [Feature]                 Tabbed lists under the hero (see below). Order = tab order;
 //                                           content.js appends Chapters (feature id "chapters" is reserved).
+//                                           Id "queue" is reserved for the playing list: holding next or
+//                                           previous on the controller switches between it and Chapters.
 //   item(feat, id, act?) -> void            Tap on an item (act undefined) or on one of its buttons.
 //   observe(notify) -> void                 Call notify() when any output above changes.
 //

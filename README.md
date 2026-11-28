@@ -40,7 +40,7 @@ Set the `REMOTEFOX_PORT` environment variable before starting Firefox to use ano
 
 When several tabs have media, the tab that most recently started playing is controlled. A tab picker appears at the top of the controller.
 
-Below the progress bar you can seek and, on supported sites, skip chapters (tap for the next one, hold for the previous one). Fullscreen sits on the far right. Between it and the volume buttons are mute and the wide player, which uses YouTube's theater mode or otherwise fills the tab with the video. Fullscreen, mute and the wide player light up while they are on. The speed button and site-specific buttons (such as YouTube's autoplay toggle) appear left of the volume buttons. On YouTube, tabs below the artwork list recommended videos and the current queue. Tap an entry to play it, add a recommendation to YouTube's queue (its button lights up once the video is queued), or remove an entry from the queue.
+Next to the play button, next and previous skip chapters on supported sites. Next moves to the following video from the last chapter, or right away when there are no chapters. On YouTube without a following video, it plays the first recommendation; when there is nothing to play, the button is hidden. Previous restarts the current chapter or video; tap it repeatedly to go further back, past the first chapter to the previous video. Hold either button to switch between the Chapters and Queue tabs. Below the progress bar you can seek, with the speed button between the seek buttons. Fullscreen sits on the far right. Between it and the volume buttons are mute and the wide player, which uses YouTube's theater mode or otherwise fills the tab with the video. Fullscreen, mute and the wide player light up while they are on. Site-specific buttons (such as YouTube's autoplay toggle) appear left of the volume buttons. On YouTube, tabs below the artwork list recommended videos and the current queue. Tap an entry to play it, add a recommendation to YouTube's queue (its button lights up once the video is queued), or remove an entry from the queue.
 
 ## How it works
 
@@ -49,7 +49,7 @@ The [protocol document](docs/PROTOCOL.md) describes the architecture, the messag
 ## Limitations
 
 - **Fullscreen** fills the browser window with the video rather than using the site's own fullscreen mode, because browsers reserve real fullscreen for direct user input. Site overlays such as subtitles drawn outside the video element are hidden while it is active.
-- **Previous and next** work on sites that register Media Session handlers (most video and music sites). The buttons are hidden elsewhere.
+- **Changing videos** with previous and next works on sites that register Media Session handlers (most video and music sites). Elsewhere, previous only restarts and next is hidden unless the video has chapters.
 - **Players inside shadow DOM** are detected once they start playing, but not while paused before first playback.
 - **Artwork stored as `blob:` URLs** cannot be read. The page's `og:image` or the video poster is used instead.
 - Each browser restart creates a new session. Scan the QR code again afterwards.

@@ -93,8 +93,8 @@
      overflow clip hides the blur's soft edges (it extends 48px past the box).
      Container: --u's cqw resolves wherever var(--u) is used (both button lines), so the container
      must be their ancestor; the footer's content box is exactly the row width.
-     --u: main row is 7.125 buttons (play spanning both rows (2.125), prev/next column, speed column,
-     pill, wide/mute column, fs) + .75 gaps - .1 corner tuck (see #transport) + .25 slack = 8u.
+     --u: main row is 7.125 buttons (play spanning both rows (2.125), prev/next column, autoplay column,
+     pill, mute/wide column, fs) + .75 gaps - .1 corner tuck (see #transport) + .25 slack = 8u.
      A further column would overflow; shrink --u when a site needs one. */
   footer {
     --u: min(48px, 100cqw / 8);
@@ -112,7 +112,7 @@
   #title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 18px; }
   #artist { display: block; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  /* Bar spans the full width; the line below it holds elapsed | back, chapter, fwd | remaining.
+  /* Bar spans the full width; the line below it holds elapsed | back, speed, fwd | remaining.
      Equal 1fr side columns keep the buttons centred on the screen whatever the times' widths; the
      times sit at the top of the line. Each side has (8u - 3.5u) / 2 = 2.25u (>= 81px at 320px),
      enough for -h:mm:ss. No gap above the line: the bar's 32px touch target already pads the 4px track. */
@@ -132,8 +132,8 @@
   /* Button row: transport left, #side right. Every size derives from --u (see footer) so the row
      always fits. */
   #row { display: flex; align-items: center; gap: calc(var(--u) * .25); }
-  /* Transport: play spanning both rows, next over prev to its right. Fixed cells: either one keeps
-     its row when the other is hidden; with both hidden their column never forms.
+  /* Transport: play spanning both rows, next over prev to its right. Fixed cells: prev keeps its
+     row when next is hidden.
      Corner tuck: the small circles sit off play's centre line, so they pull into its corners while
      keeping the .125u gap between edges. Centre distance R + r + gap = 1.0625u + .5u + .125u = 1.6875u
      at a vertical offset of 1.0625u - .5u = .5625u gives sqrt(1.6875² - .5625²) = 1.591u horizontally,
@@ -144,14 +144,12 @@
   #prev { grid-area: 2 / 2; }
   #next, #prev { margin-left: calc(var(--u) * -.097); }
   /* Side cluster: fixed cells, so hiding one button never moves another. Buttons prefer the bottom
-     row (closer to the thumb): the always-present one of each column sits there, the optional one
-     above it. Fs alone stays top. */
+     row (closer to the thumb), so lone autoplay sits there. Fs alone stays top. */
   #side {
     display: grid; grid-template: repeat(2, var(--u)) / repeat(4, var(--u)); gap: calc(var(--u) * .125);
-    grid-template-areas: "autoplay vol wide fs" "speed vol mute .";
+    grid-template-areas: ". vol mute fs" "autoplay vol wide .";
   }
   #autoplay { grid-area: autoplay; }
-  #speed { grid-area: speed; }
   #wide { grid-area: wide; }
   #mute { grid-area: mute; }
   #fs { grid-area: fs; }
@@ -211,7 +209,6 @@
   <symbol id="i-voldown" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12 2h6v2h-6z"/></symbol>
   <symbol id="i-fs" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z"/></symbol>
   <symbol id="i-fsexit" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5zm3-8H5v2h5V5H8zm6 11h2v-3h3v-2h-5zm2-11V5h-2v5h5V8z"/></symbol>
-  <symbol id="i-chapter" viewBox="0 0 24 24"><path d="M1.5 12a2 2 0 0 1 2-2h7.2l-2 4H3.5a2 2 0 0 1-2-2zm11.3 2 2-4h5.7a2 2 0 0 1 0 4zm-.2-9.5h2.2l-3.4 15H9.2z"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm12 1 1-1 2 2 2-2 1 1-2 2 2 2-1 1-2-2-2 2-1-1 2-2z"/></symbol>
   <symbol id="i-wide" viewBox="0 0 24 24"><path d="M2 6h20v12H2zm2 2v8h16V8zm1 4 2.5-2v1.5h3v1h-3V14zm14 0-2.5 2v-1.5h-3v-1h3V10z"/></symbol>
   <symbol id="i-autoplay" viewBox="0 0 24 24"><path d="M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z"/></symbol>
@@ -243,18 +240,17 @@
     <div id="row">
       <div id="transport">
         <button class="ic" id="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>
-        <button class="ic" id="next" aria-label="Next"><svg><use href="#i-next"/></svg></button>
-        <button class="ic" id="prev" aria-label="Previous"><svg><use href="#i-prev"/></svg></button>
+        <button class="ic" id="next" aria-label="Next chapter or video (hold: Chapters/Queue tab)"><svg><use href="#i-next"/></svg></button>
+        <button class="ic" id="prev" aria-label="Restart (tap again: previous chapter or video; hold: Chapters/Queue tab)"><svg><use href="#i-prev"/></svg></button>
       </div>
       <div id="side">
-        <button class="ic" id="speed" aria-label="Playback speed">1×</button>
         <button class="ic" id="autoplay" aria-label="Autoplay" aria-pressed="false"><svg><use href="#i-autoplay"/></svg></button>
         <div id="vol" role="group" aria-label="Volume">
           <button class="ic" id="volup" aria-label="Volume up"><svg><use href="#i-volup"/></svg></button>
           <button class="ic" id="voldown" aria-label="Volume down"><svg><use href="#i-voldown"/></svg></button>
         </div>
-        <button class="ic" id="wide" aria-label="Wide player" aria-pressed="false"><svg><use href="#i-wide"/></svg></button>
         <button class="ic" id="mute" aria-label="Mute" aria-pressed="false"><svg><use href="#i-mute"/></svg></button>
+        <button class="ic" id="wide" aria-label="Wide player" aria-pressed="false"><svg><use href="#i-wide"/></svg></button>
         <button class="ic" id="fs" aria-label="Fullscreen" aria-pressed="false"><svg><use href="#i-fs"/></svg></button>
       </div>
     </div>
@@ -264,7 +260,7 @@
         <span id="cur">0:00</span>
         <div id="seek">
           <button class="ic" id="back" aria-label="Back 5 seconds"><svg><use href="#i-back"/></svg></button>
-          <button class="ic" id="chapter" aria-label="Next chapter (hold: previous)"><svg><use href="#i-chapter"/></svg></button>
+          <button class="ic" id="speed" aria-label="Playback speed">1×</button>
           <button class="ic" id="fwd" aria-label="Forward 5 seconds"><svg><use href="#i-fwd"/></svg></button>
         </div>
         <span id="rem">--:--</span>                  <!-- -remaining / length -->
@@ -321,8 +317,8 @@ function svgIcon(name) {
   return svg;
 }
 
-/** Tap vs. hold on one button (chapter: tap = next, hold = previous). The hold fires on its timer,
- *  so it's felt (vibration) while still pressing; the release click is then swallowed.
+/** Tap vs. hold on one button (next/prev: tap = step, hold = switch Chapters/Queue). The hold
+ *  fires on its timer, so it acts while still pressing; the release click is then swallowed.
  *  Keyboard activation (no pointer events) is a tap. */
 function press(btn, tap, hold) {
   let t = 0, held = false;
@@ -400,7 +396,6 @@ function apply(s) {
 
   // --- Controls ---
   for (const b of document.querySelectorAll("footer button")) b.disabled = !!s.idle;
-  $("chapter").disabled ||= !s.has?.chapters;
   $("autoplay").classList.toggle("gone", s.autoplay == null);
   $("autoplay").setAttribute("aria-pressed", !!s.autoplay);
   $("speed").textContent = `${+(s.rate || 1).toFixed(2)}×`;
@@ -410,7 +405,6 @@ function apply(s) {
   $("fs").setAttribute("aria-pressed", !!s.fs);
   $("wide").setAttribute("aria-pressed", !!s.wide);
   $("mute").setAttribute("aria-pressed", !!s.muted);
-  $("prev").classList.toggle("gone", !s.has?.prev);
   $("next").classList.toggle("gone", !s.has?.next);
   bar.disabled = !!s.idle || !s.dur;
   bar.max = s.dur || 0;
@@ -469,6 +463,12 @@ function selectFeature(id) {
   renderFeatures();
   const sc = $("scroll"), top = $("ftabs").offsetTop;
   if (sc.scrollTop > top) sc.scrollTop = top;
+}
+
+/** Hold on next/prev: Chapters, Queue, Chapters... among those present (ids reserved in registry.js). */
+function cycleFeature() {
+  const ids = ["chapters", "queue"].filter((id) => F.some((f) => f.id === id));
+  if (ids.length) selectFeature(ids[(ids.indexOf(featSel) + 1) % ids.length]);
 }
 
 /** Rows: [thumb + badge | title, sub] taps {cmd:"item"}; each act adds a button with {act}.
@@ -555,15 +555,14 @@ for (const ev of ["pointerup", "pointercancel"]) bar.addEventListener(ev, () => 
 // ========== Input ==========
 
 $("play").onclick = () => send({ cmd: "toggle" });
-$("prev").onclick = () => send({ cmd: "prev" });
-$("next").onclick = () => send({ cmd: "next" });
+press($("prev"), () => send({ cmd: "prev" }), cycleFeature);
+press($("next"), () => send({ cmd: "next" }), cycleFeature);
 $("fs").onclick = () => send({ cmd: "fs", on: !S?.fs });
 $("wide").onclick = () => send({ cmd: "wide", on: !S?.wide });
 $("mute").onclick = () => send({ cmd: "mute" });
 // Seek fires on release (click); holding does nothing for now.
 $("back").onclick = () => send({ cmd: "skip", by: -SKIP });
 $("fwd").onclick = () => send({ cmd: "skip", by: SKIP });
-press($("chapter"), () => send({ cmd: "chapter", by: 1 }), () => send({ cmd: "chapter", by: -1 }));
 $("speed").onclick = () => menu($("speed"), (S?.rates ?? RATES).map((r) => ({ label: `${r}×`, value: r, on: r === S?.rate })),
   (to) => send({ cmd: "rate", to }));
 $("autoplay").onclick = () => send({ cmd: "autoplay", on: !S?.autoplay });

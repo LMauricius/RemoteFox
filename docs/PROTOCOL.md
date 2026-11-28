@@ -41,7 +41,7 @@ The `state` channel carries one object whenever something changes, at most ten t
 | `site` | string | Site name. |
 | `art`, `icon` | string or null | Content hashes of the current images. |
 | `colors` | `{bg, fg, accent}` | CSS colours derived from the artwork. Text in `fg` on `bg` and `bg` on `accent` both meet WCAG AA contrast. |
-| `has` | `{next, prev, chapters}` | Whether next and previous track, and chapter skipping, are available. |
+| `has` | `{next}` | Whether `next` can do anything: the video has chapters, or there is a next track (on YouTube, a recommendation counts). `prev` always works. |
 | `autoplay` | bool or null | The site's own autoplay setting; null when the site exposes none. |
 | `rates` | number array or null | Playback rates the site's own speed menu offers; null when the controller should use its default list (0.5 to 2). |
 | `fs` | bool | Fullscreen is active for this tab. |
@@ -51,7 +51,7 @@ The `state` channel carries one object whenever something changes, at most ten t
 
 ## Features
 
-The `features` channel carries the controlled frame's feature lists, which the controller shows as tabs below the artwork. It is sent only when the lists change, and an empty array means there are none. Features come from site adapters; their API is documented in `extension/adapters/registry.js`. When an adapter reports chapters, the content script adds a Chapters feature (id `chapters`) whose entries seek to the chapter start; the playing chapter is marked within five seconds of a boundary.
+The `features` channel carries the controlled frame's feature lists, which the controller shows as tabs below the artwork. It is sent only when the lists change, and an empty array means there are none. Features come from site adapters; their API is documented in `extension/adapters/registry.js`. When an adapter reports chapters, the content script adds a Chapters feature (id `chapters`) whose entries seek to the chapter start; the playing chapter is marked within five seconds of a boundary. The id `queue` is reserved for the list that is playing (a queue or playlist). Holding next or previous on the controller switches between the Chapters and Queue tabs.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -69,11 +69,10 @@ Every command is a JSON object with a `cmd` field. The host rejects unknown name
 | `toggle`, `play`, `pause` | none | Playback control. |
 | `seek` | `to` (seconds) | Absolute seek. |
 | `skip` | `by` (seconds, signed) | Relative seek. |
-| `next`, `prev` | none | The site's own Media Session handler. |
+| `next`, `prev` | none | Step through chapters; a video without chapters counts as one. `next` seeks to the following chapter, or changes to the next track from the last one. `prev` restarts the current chapter. A `next` or `prev` within one second of the last one steps from that one's target instead of the playback position, so a repeated `prev` goes one chapter further back, and past the first one to the previous track. Track changes use the site's Media Session handler, or the site adapter without one; on YouTube, `next` then plays the first recommendation. |
 | `vol` | `by` (signed) | Relative volume change, clamped to 0 to 1. Raising the volume unmutes. |
 | `mute` | none | Toggle mute. |
 | `rate` | `to` | Playback rate. |
-| `chapter` | `by` (signed) | Next chapter when positive. When negative, restart the current chapter, or go to the previous one if less than three seconds have played. |
 | `autoplay` | `on` (bool) | Set the site's autoplay. |
 | `fs` | `on` (bool) | Fullscreen on or off. |
 | `wide` | `on` (bool) | Wide player on or off. Fullscreen and the generic wide player exclude each other. |

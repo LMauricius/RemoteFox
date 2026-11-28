@@ -140,6 +140,9 @@
     });
   }
 
+  /** First recommendation that can play (has a video ID); next() falls back to it. */
+  const firstRelated = () => [...document.querySelectorAll(`${SEL.related} ${SEL.lockup}`)].find(videoId) ?? null;
+
   /** Live element behind an item id, or null when the list changed since the phone rendered it. */
   function find(feat, id) {
     if (feat === "related") {
@@ -173,6 +176,12 @@
       if (act === "queue") return void menuCommand(el, SEL.menuBtn, isQueueEntry);
       if (act === "remove") return void menuCommand(el, SEL.queueMenuBtn, isRemoveEntry);
       el.querySelector(feat === "queue" ? SEL.queueLink : SEL.link)?.click();
+    },
+
+    /** No next track (no queue, or its end): play the first recommendation. */
+    canNext: () => !!firstRelated(),
+    next() {
+      firstRelated()?.querySelector(SEL.link)?.click();
     },
 
     /** The engagement panel's chapter list (the description carousel repeats it). Title and
